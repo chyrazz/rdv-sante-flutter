@@ -6,13 +6,14 @@ import '../models/feedback.dart';
 import '../models/user.dart';
 import '../services/feedback_store.dart';
 import '../services/rdv_api.dart';
+import '../core/theme.dart';
 import '../widgets/common.dart';
 
 Color _fbStatusColor(String s) => switch (s) {
-      FbStatus.open => Colors.orange.shade800,
-      FbStatus.inProgress => Colors.blue.shade700,
-      FbStatus.resolved => Colors.green.shade700,
-      _ => Colors.grey.shade700,
+      FbStatus.open => AppColors.amber,
+      FbStatus.inProgress => AppColors.teal,
+      FbStatus.resolved => AppColors.green,
+      _ => AppColors.subtle,
     };
 
 // ============================================================================
@@ -62,7 +63,7 @@ class _FeedbackDashboard extends StatelessWidget {
 
     return RefreshList(onRefresh: store.sync, children: [
       if (waiting > 0)
-        Card(
+        AppCard(
           color: Theme.of(context).colorScheme.secondaryContainer,
           child: ListTile(
             leading: const Icon(Icons.sync),
@@ -74,14 +75,14 @@ class _FeedbackDashboard extends StatelessWidget {
         Padding(padding: const EdgeInsets.only(top: 8), child: Text(store.lastError!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
       const SizedBox(height: 8),
       KpiGrid(children: [
-        KpiCard(label: 'Avis', value: '${reviews.length}', icon: Icons.star_outline, color: Colors.amber.shade800),
-        KpiCard(label: 'Note moyenne', value: reviews.isEmpty ? '—' : avg.toStringAsFixed(1), icon: Icons.star, color: Colors.amber.shade800),
-        KpiCard(label: 'Réclamations', value: '${complaints.length}', icon: Icons.report_problem_outlined, color: Colors.red.shade700),
+        KpiCard(label: 'Avis', value: '${reviews.length}', icon: Icons.star_outline, color: AppColors.amber),
+        KpiCard(label: 'Note moyenne', value: reviews.isEmpty ? '—' : avg.toStringAsFixed(1), icon: Icons.star, color: AppColors.amber),
+        KpiCard(label: 'Réclamations', value: '${complaints.length}', icon: Icons.report_problem_outlined, color: AppColors.danger),
         KpiCard(
           label: 'Réclamations ouvertes',
           value: '${complaints.where((f) => f.status == FbStatus.open || f.status == FbStatus.inProgress).length}',
           icon: Icons.pending_actions,
-          color: Colors.orange.shade800,
+          color: AppColors.amber,
         ),
       ]),
       const SectionTitle('Répartition des notes'),
@@ -147,7 +148,7 @@ class _FeedbackListState extends State<_FeedbackList> {
                 for (final f in list)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: Card(
+                    child: AppCard(
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: () => Navigator.push(context, MaterialPageRoute(
@@ -257,7 +258,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
         ],
       ),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        Card(
+        AppCard(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -282,7 +283,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen> {
         ),
         const SectionTitle('Réponse du médecin'),
         if ((f.response ?? '').isNotEmpty)
-          Card(
+          AppCard(
             color: Theme.of(context).colorScheme.secondaryContainer,
             child: Padding(padding: const EdgeInsets.all(16), child: Text(f.response!)),
           )
@@ -405,7 +406,7 @@ class _FeedbackFormScreenState extends State<FeedbackFormScreen> {
           ),
           const SectionTitle('Rendez-vous concerné'),
           if (widget.initialAppointment != null)
-            Card(child: ListTile(
+            AppCard(child: ListTile(
               title: Text(widget.initialAppointment!.doctorName),
               subtitle: Text('${formatShortDate(widget.initialAppointment!.date)} à ${widget.initialAppointment!.time}'),
             ))

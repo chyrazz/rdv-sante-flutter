@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/theme.dart';
 import '../models/appointment.dart';
 import '../models/schedule.dart';
 import '../models/user.dart';
@@ -103,37 +104,93 @@ class _DoctorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = doctor;
-    return Card(
+    final address = [d.address, d.city].where((s) => s.isNotEmpty).join(', ');
+    void open() => Navigator.push(
+        context, MaterialPageRoute(builder: (_) => BookingScreen(doctor: d)));
+    return AppCard(
       clipBehavior: Clip.antiAlias,
+      margin: const EdgeInsets.symmetric(vertical: 6),
       child: InkWell(
-        onTap: () => Navigator.push(
-            context, MaterialPageRoute(builder: (_) => BookingScreen(doctor: d))),
+        onTap: open,
         child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(children: [
-            CircleAvatar(radius: 26, child: Text(d.initials)),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(d.name, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-                Text(d.specialty),
-                const SizedBox(height: 4),
-                InfoRow(Icons.place_outlined, [d.address, d.city].where((s) => s.isNotEmpty).join(', ')),
-                Row(children: [
-                  if (d.ratingAvg != null) ...[
-                    RatingStars(d.ratingAvg!, size: 16),
-                    const SizedBox(width: 4),
-                    Text('${d.ratingAvg!.toStringAsFixed(1)} (${d.ratingCount})'),
-                  ] else
-                    const Text('Pas encore d\'avis'),
-                ]),
+          padding: const EdgeInsets.all(20),
+          child: LayoutBuilder(builder: (context, box) {
+            final narrow = box.maxWidth < 520;
+            final avatar = Container(
+              width: 64,
+              height: 64,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFFE4F5F4),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Text(d.initials,
+                  style: const TextStyle(
+                      color: AppColors.teal, fontSize: 18, fontWeight: FontWeight.w800)),
+            );
+            final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: AppColors.tealMist,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(d.specialty,
+                    style: const TextStyle(
+                        color: AppColors.teal, fontSize: 12, fontWeight: FontWeight.w700)),
+              ),
+              const SizedBox(height: 8),
+              Text(d.name,
+                  style: const TextStyle(
+                      color: AppColors.inkStrong, fontSize: 17, fontWeight: FontWeight.w800)),
+              if (address.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                InfoRow(Icons.place_outlined, address),
+              ],
+              const SizedBox(height: 6),
+              Row(children: [
+                if (d.ratingAvg != null) ...[
+                  RatingStars(d.ratingAvg!, size: 17),
+                  const SizedBox(width: 6),
+                  Text('${d.ratingAvg!.toStringAsFixed(1)} (${d.ratingCount})',
+                      style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                ] else
+                  const Text('Pas encore d\'avis',
+                      style: TextStyle(color: AppColors.muted, fontSize: 13)),
               ]),
-            ),
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(formatPrice(d.price), style: const TextStyle(fontWeight: FontWeight.bold)),
-              const Icon(Icons.chevron_right),
-            ]),
-          ]),
+            ]);
+            final action = Column(
+              crossAxisAlignment: narrow ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(formatPrice(d.price),
+                    style: const TextStyle(
+                        color: AppColors.inkStrong, fontSize: 18, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 10),
+                FilledButton(onPressed: open, child: const Text('Prendre rendez-vous')),
+              ],
+            );
+            if (narrow) {
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  avatar,
+                  const SizedBox(width: 16),
+                  Expanded(child: info),
+                ]),
+                const SizedBox(height: 14),
+                Row(children: [
+                  Expanded(child: action),
+                ]),
+              ]);
+            }
+            return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              avatar,
+              const SizedBox(width: 22),
+              Expanded(child: info),
+              const SizedBox(width: 22),
+              SizedBox(width: 200, child: action),
+            ]);
+          }),
         ),
       ),
     );
@@ -248,7 +305,7 @@ class _BookingScreenState extends State<BookingScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Prendre rendez-vous')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        Card(
+        AppCard(
           child: ListTile(
             leading: CircleAvatar(child: Text(d.initials)),
             title: Text(d.name),
@@ -358,7 +415,7 @@ class _AppointmentCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => AppCard(
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -368,11 +425,14 @@ class _AppointmentCard extends StatelessWidget {
               Row(children: [
                 Expanded(
                   child: Text(user.isDoctor ? appt.patientName : appt.doctorName,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                      style: const TextStyle(
+                          color: AppColors.inkStrong, fontSize: 16, fontWeight: FontWeight.w800)),
                 ),
                 ApptStatusChip(appt.status),
               ]),
-              if (!user.isDoctor) Text(appt.specialty),
+              if (!user.isDoctor)
+                Text(appt.specialty,
+                    style: const TextStyle(color: AppColors.teal, fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
               InfoRow(Icons.calendar_today, '${formatDateFr(appt.date)} à ${appt.time}'),
               InfoRow(Icons.notes, appt.reason),
@@ -510,7 +570,7 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Rendez-vous')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        Card(
+        AppCard(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -7,6 +7,7 @@ import '../models/appointment.dart';
 import '../models/medication.dart';
 import '../models/user.dart';
 import '../services/rdv_api.dart';
+import '../core/theme.dart';
 import '../widgets/common.dart';
 import 'doctor_screens.dart' show CreatePrescriptionScreen;
 
@@ -120,7 +121,7 @@ class PrescriptionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = prescription;
-    return Card(
+    return AppCard(
       child: ExpansionTile(
         shape: const Border(),
         title: Text(user.isDoctor ? p.patientName : 'Dr ${p.doctorName.replaceFirst(RegExp(r'^Dr\.?\s*', caseSensitive: false), '')}',
@@ -129,7 +130,7 @@ class PrescriptionCard extends StatelessWidget {
             '${p.validUntil != null ? ' · valable jusqu\'au ${formatShortDate(p.validUntil!)}' : ''}'),
         trailing: StatusChip(
           p.status == 'ACTIVE' ? 'Active' : (p.status == 'EXPIRED' ? 'Expirée' : 'Annulée'),
-          color: p.status == 'ACTIVE' ? Colors.green.shade700 : Colors.grey.shade700,
+          color: p.status == 'ACTIVE' ? AppColors.green : AppColors.subtle,
         ),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,

@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../models/forum.dart';
 import '../models/user.dart';
 import '../services/forum_store.dart';
+import '../core/theme.dart';
 import '../widgets/common.dart';
 
 Uint8List? _photoBytes(String? dataUrl) {
@@ -26,7 +27,7 @@ class _AuthorBadge extends StatelessWidget {
   final String role;
   @override
   Widget build(BuildContext context) => switch (role) {
-        'DOCTOR' => StatusChip('Médecin', color: Colors.teal.shade700),
+        'DOCTOR' => StatusChip('Médecin', color: AppColors.teal),
         'AI' => StatusChip('IA', color: Colors.purple.shade700),
         _ => const SizedBox.shrink(),
       };
@@ -96,7 +97,7 @@ class _ForumListScreenState extends State<ForumListScreen> {
                   for (final s in list)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: Card(
+                      child: AppCard(
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
                           onTap: () => Navigator.push(context, MaterialPageRoute(
@@ -109,7 +110,7 @@ class _ForumListScreenState extends State<ForumListScreen> {
                                 Expanded(child: Text(s.question.title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold))),
                                 if (s.question.photo != null) const Icon(Icons.photo, size: 18),
                                 const SizedBox(width: 6),
-                                StatusChip(s.closed ? 'Clôturée' : 'Ouverte', color: s.closed ? Colors.grey.shade700 : Colors.green.shade700),
+                                StatusChip(s.closed ? 'Clôturée' : 'Ouverte', color: s.closed ? AppColors.subtle : AppColors.green),
                               ]),
                               const SizedBox(height: 4),
                               Text(s.question.content, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -120,7 +121,7 @@ class _ForumListScreenState extends State<ForumListScreen> {
                                 const Icon(Icons.chat_bubble_outline, size: 14),
                                 const SizedBox(width: 4),
                                 Text('${s.replies.length}'),
-                                if (s.hasDoctorReply) ...[const SizedBox(width: 6), StatusChip('Réponse médecin', color: Colors.teal.shade700)],
+                                if (s.hasDoctorReply) ...[const SizedBox(width: 6), StatusChip('Réponse médecin', color: AppColors.teal)],
                               ]),
                             ]),
                           ),
@@ -202,7 +203,7 @@ class _ForumQuestionScreenState extends State<ForumQuestionScreen> {
             Row(children: [
               Text('${q.authorName} · ${formatDateTimeFr(q.createdAt)}', style: Theme.of(context).textTheme.bodySmall),
               const Spacer(),
-              StatusChip(closed ? 'Clôturée' : 'Ouverte', color: closed ? Colors.grey.shade700 : Colors.green.shade700),
+              StatusChip(closed ? 'Clôturée' : 'Ouverte', color: closed ? AppColors.subtle : AppColors.green),
             ]),
             const SizedBox(height: 12),
             Text(q.content),
@@ -230,7 +231,7 @@ class _ForumQuestionScreenState extends State<ForumQuestionScreen> {
             SectionTitle('Réponses (${replies.length})'),
             if (replies.isEmpty) const Text('Aucune réponse pour le moment.'),
             for (final r in replies)
-              Card(
+              AppCard(
                 margin: const EdgeInsets.only(bottom: 8),
                 color: r.isDoctor ? Colors.teal.withValues(alpha: 0.08) : null,
                 child: Padding(

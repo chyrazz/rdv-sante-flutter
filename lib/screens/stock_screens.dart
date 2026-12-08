@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/stock.dart';
 import '../services/rdv_api.dart';
+import '../core/theme.dart';
 import '../widgets/common.dart';
 
 const _statusFilters = {
@@ -14,9 +15,9 @@ const _statusFilters = {
 };
 
 Color _stockColor(String status) => switch (status) {
-      'IN_STOCK' => Colors.green.shade700,
-      'LOW_STOCK' => Colors.orange.shade800,
-      'OUT_OF_STOCK' => Colors.red.shade700,
+      'IN_STOCK' => AppColors.green,
+      'LOW_STOCK' => AppColors.amber,
+      'OUT_OF_STOCK' => AppColors.danger,
       _ => Colors.grey,
     };
 
@@ -119,8 +120,8 @@ class _StockScreenState extends State<StockScreen> {
                 KpiGrid(children: [
                   KpiCard(label: 'Références', value: '${data.kpis.totalItems}', icon: Icons.inventory_2),
                   KpiCard(label: 'Quantité totale', value: '${data.kpis.totalQuantity}', icon: Icons.numbers),
-                  KpiCard(label: 'Stock bas / ruptures', value: '${data.kpis.lowStockCount + data.kpis.outOfStockCount}', icon: Icons.warning_amber, color: Colors.orange.shade800),
-                  KpiCard(label: 'Péremption', value: '${data.kpis.expiringCount}', icon: Icons.timer_outlined, color: Colors.red.shade700),
+                  KpiCard(label: 'Stock bas / ruptures', value: '${data.kpis.lowStockCount + data.kpis.outOfStockCount}', icon: Icons.warning_amber, color: AppColors.amber),
+                  KpiCard(label: 'Péremption', value: '${data.kpis.expiringCount}', icon: Icons.timer_outlined, color: AppColors.danger),
                 ]),
                 const SizedBox(height: 12),
                 if (data.items.isEmpty)
@@ -148,7 +149,7 @@ class _StockCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = item.medication;
-    return Card(
+    return AppCard(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () async {
@@ -333,7 +334,7 @@ class MovementsScreen extends StatelessWidget {
               ? RefreshList(onRefresh: reload, children: const [SizedBox(height: 80), EmptyState(icon: Icons.history, text: 'Aucun mouvement.')])
               : RefreshList(onRefresh: reload, children: [
                   for (final m in list)
-                    Card(
+                    AppCard(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
                         leading: Icon(m.type == 'IN' ? Icons.add_circle_outline : (m.type == 'ADJUSTMENT' ? Icons.tune : Icons.remove_circle_outline)),

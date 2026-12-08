@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
+import '../core/theme.dart';
 import '../models/user.dart';
 import '../services/auth_provider.dart';
 import '../widgets/common.dart';
@@ -17,13 +19,42 @@ class _AuthScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(title), automaticallyImplyLeading: showBack, actions: actions),
+        backgroundColor: AppColors.background,
+        appBar: (showBack || actions != null)
+            ? AppBar(
+                title: const SizedBox.shrink(),
+                automaticallyImplyLeading: showBack,
+                actions: actions,
+                backgroundColor: Colors.transparent,
+                shape: const Border(),
+              )
+            : null,
         body: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Container(
+                padding: const EdgeInsets.all(32),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x140F172A), blurRadius: 24, offset: Offset(0, 8)),
+                  ],
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  const _Brand(),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                        color: AppColors.inkStrong, fontSize: 26, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 18),
+                  ...children,
+                ]),
+              ),
             ),
           ),
         ),
@@ -33,13 +64,23 @@ class _AuthScaffold extends StatelessWidget {
 class _Brand extends StatelessWidget {
   const _Brand();
   @override
-  Widget build(BuildContext context) => Column(children: [
-        Icon(Icons.local_hospital, size: 56, color: Theme.of(context).colorScheme.primary),
-        const SizedBox(height: 8),
-        Text('RDV Santé', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
-        const Text('Prenez rendez-vous avec votre médecin'),
-        const SizedBox(height: 24),
-      ]);
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 18),
+        child: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.asset('assets/med.png', width: 48, height: 48),
+          ),
+          const SizedBox(width: 12),
+          const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('RDV Santé',
+                style: TextStyle(
+                    color: AppColors.inkStrong, fontSize: 18, fontWeight: FontWeight.w800)),
+            Text('Prenez rendez-vous avec votre médecin',
+                style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
+          ]),
+        ]),
+      );
 }
 
 // --- Connexion -----------------------------------------------------------------
@@ -134,6 +175,22 @@ class _LoginScreenState extends State<LoginScreen> {
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RegisterScreen())),
             child: const Text('Créer un compte'),
           ),
+          if (kDebugMode) ...[
+          const SizedBox(height: 18),
+          const Text('Comptes de démonstration',
+              style: TextStyle(color: AppColors.subtle, fontWeight: FontWeight.w700, fontSize: 13)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final e in const ['sarra@demo.tn', 'ahmed@demo.tn', 'amel@demo.tn', 'yassine@demo.tn', 'mariem@demo.tn'])
+              ActionChip(
+                label: Text(e),
+                onPressed: () => setState(() {
+                  _email.text = e;
+                  _password.text = 'Demo1234';
+                }),
+              ),
+          ]),
+          ],
         ],
       );
 }

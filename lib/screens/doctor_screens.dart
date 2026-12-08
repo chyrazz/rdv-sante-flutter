@@ -8,6 +8,7 @@ import '../models/stock.dart';
 import '../models/user.dart';
 import '../services/feedback_store.dart';
 import '../services/rdv_api.dart';
+import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../models/feedback.dart';
 
@@ -64,9 +65,9 @@ class DoctorDashboardScreen extends StatelessWidget {
           Text('Bonjour ${user.name}', style: Theme.of(context).textTheme.titleLarge),
           const SectionTitle('Rendez-vous'),
           KpiGrid(children: [
-            KpiCard(label: 'À venir', value: '$upcoming', icon: Icons.event_available, color: Colors.green.shade700, onTap: () => goTo('appointments')),
-            KpiCard(label: 'En attente', value: '$pending', icon: Icons.hourglass_top, color: Colors.orange.shade800, onTap: () => goTo('appointments')),
-            KpiCard(label: 'Clôturés', value: '$done', icon: Icons.task_alt, color: Colors.blue.shade700, onTap: () => goTo('appointments')),
+            KpiCard(label: 'À venir', value: '$upcoming', icon: Icons.event_available, color: AppColors.green, onTap: () => goTo('appointments')),
+            KpiCard(label: 'En attente', value: '$pending', icon: Icons.hourglass_top, color: AppColors.amber, onTap: () => goTo('appointments')),
+            KpiCard(label: 'Clôturés', value: '$done', icon: Icons.task_alt, color: AppColors.teal, onTap: () => goTo('appointments')),
           ]),
           const SectionTitle('Ordonnances & médicaments'),
           KpiGrid(children: [
@@ -81,16 +82,16 @@ class DoctorDashboardScreen extends StatelessWidget {
                 label: 'Alertes stock & ruptures',
                 value: '${stock.kpis.lowStockCount + stock.kpis.outOfStockCount}',
                 icon: Icons.warning_amber,
-                color: Colors.orange.shade800,
+                color: AppColors.amber,
                 onTap: () => goTo('stock'),
               ),
-              KpiCard(label: 'Alertes péremption', value: '${stock.kpis.expiringCount}', icon: Icons.timer_outlined, color: Colors.red.shade700, onTap: () => goTo('stock')),
+              KpiCard(label: 'Alertes péremption', value: '${stock.kpis.expiringCount}', icon: Icons.timer_outlined, color: AppColors.danger, onTap: () => goTo('stock')),
             ]),
           ],
           const SectionTitle('Retours patients'),
           KpiGrid(children: [
-            KpiCard(label: 'Note moyenne', value: avg == null ? '—' : avg.toStringAsFixed(1), icon: Icons.star, color: Colors.amber.shade800, onTap: () => goTo('feedbacks')),
-            KpiCard(label: 'Réclamations à traiter', value: '$openComplaints', icon: Icons.report_problem_outlined, color: Colors.red.shade700, onTap: () => goTo('feedbacks')),
+            KpiCard(label: 'Note moyenne', value: avg == null ? '—' : avg.toStringAsFixed(1), icon: Icons.star, color: AppColors.amber, onTap: () => goTo('feedbacks')),
+            KpiCard(label: 'Réclamations à traiter', value: '$openComplaints', icon: Icons.report_problem_outlined, color: AppColors.danger, onTap: () => goTo('feedbacks')),
           ]),
         ]);
       },
@@ -269,7 +270,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> with AutomaticKeepAliv
           ),
           const SizedBox(height: 12),
           for (final wd in weekdayOrder)
-            Card(
+            AppCard(
               margin: const EdgeInsets.only(bottom: 8),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -405,7 +406,7 @@ class _MedicationsScreenState extends State<MedicationsScreen> {
                   ])
                 : RefreshList(onRefresh: reload, padding: const EdgeInsets.fromLTRB(16, 8, 16, 80), children: [
                     for (final m in list)
-                      Card(
+                      AppCard(
                         margin: const EdgeInsets.only(bottom: 8),
                         child: ListTile(
                           title: Text('${m.name}${m.dosage.isNotEmpty ? ' · ${m.dosage}' : ''}'),
@@ -615,7 +616,7 @@ class _CreatePrescriptionScreenState extends State<CreatePrescriptionScreen> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Nouvelle ordonnance')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
-          Card(
+          AppCard(
             child: ListTile(
               leading: const Icon(Icons.person),
               title: Text(widget.appointment.patientName),
@@ -624,7 +625,7 @@ class _CreatePrescriptionScreenState extends State<CreatePrescriptionScreen> {
           ),
           const SectionTitle('Médicaments'),
           for (var i = 0; i < _items.length; i++)
-            Card(
+            AppCard(
               margin: const EdgeInsets.only(bottom: 8),
               child: Padding(
                 padding: const EdgeInsets.all(12),

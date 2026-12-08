@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
+import 'core/theme.dart';
 import 'screens/auth_screens.dart';
 import 'screens/home_shell.dart';
 import 'services/auth_provider.dart';
@@ -15,11 +16,7 @@ class RdvApp extends StatelessWidget {
     return MaterialApp(
       title: 'RDV Santé',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0E7C86)),
-        inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
-      ),
+      theme: buildAppTheme(),
       locale: const Locale('fr'),
       supportedLocales: const [Locale('fr'), Locale('en')],
       localizationsDelegates: const [

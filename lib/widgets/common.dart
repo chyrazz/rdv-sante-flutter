@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../core/api_client.dart';
+import '../core/theme.dart';
 import '../models/appointment.dart';
 
 // --- Formats ---------------------------------------------------------------
@@ -179,9 +180,21 @@ class EmptyState extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 56, color: Theme.of(context).colorScheme.outline),
-            const SizedBox(height: 12),
-            Text(text, textAlign: TextAlign.center),
+            Container(
+              width: 84,
+              height: 84,
+              decoration: const BoxDecoration(
+                color: AppColors.tealSoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 40, color: AppColors.teal),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.muted, fontSize: 15),
+            ),
             if (action != null) ...[const SizedBox(height: 16), action!],
           ]),
         ),
@@ -208,39 +221,89 @@ class RefreshList extends StatelessWidget {
 
 // --- Petits composants ------------------------------------------------------
 
+/// Carte blanche à bordure fine et coins arrondis (équivalent des cartes du site).
+class AppCard extends StatelessWidget {
+  const AppCard({super.key, required this.child, this.color, this.margin, this.clipBehavior});
+  final Widget child;
+  final Color? color;
+  final EdgeInsetsGeometry? margin;
+  final Clip? clipBehavior;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        elevation: 0,
+        color: color ?? AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        margin: margin ?? const EdgeInsets.symmetric(vertical: 4),
+        clipBehavior: clipBehavior ?? Clip.none,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        child: child,
+      );
+}
+
+/// Pastille de statut (point + libellé), comme `.status-badge` du site.
 class StatusChip extends StatelessWidget {
-  const StatusChip(this.label, {super.key, required this.color});
+  const StatusChip(this.label, {super.key, required this.color, this.background});
   final String label;
   final Color color;
+  final Color? background;
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(20),
+          color: background ?? color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(999),
         ),
-        child: Text(label,
-            style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12.5),
+            ),
+          ),
+        ]),
       );
 }
 
 Color apptStatusColor(String status) => switch (status) {
-      ApptStatus.pending => Colors.orange.shade800,
-      ApptStatus.accepted => Colors.green.shade700,
-      ApptStatus.refused => Colors.red.shade700,
-      ApptStatus.cancelled => Colors.grey.shade700,
-      ApptStatus.done => Colors.blue.shade700,
-      _ => Colors.grey,
+      ApptStatus.pending => AppColors.amber,
+      ApptStatus.accepted => AppColors.green,
+      ApptStatus.refused => AppColors.danger,
+      ApptStatus.cancelled => AppColors.subtle,
+      ApptStatus.done => AppColors.teal,
+      _ => AppColors.muted,
+    };
+
+Color apptStatusBackground(String status) => switch (status) {
+      ApptStatus.pending => AppColors.amberSoft,
+      ApptStatus.accepted => AppColors.greenSoft,
+      ApptStatus.refused => AppColors.dangerSoft,
+      ApptStatus.cancelled => AppColors.slateSoft,
+      ApptStatus.done => AppColors.tealSoft,
+      _ => AppColors.slateSoft,
     };
 
 class ApptStatusChip extends StatelessWidget {
   const ApptStatusChip(this.status, {super.key});
   final String status;
   @override
-  Widget build(BuildContext context) => StatusChip(status, color: apptStatusColor(status));
+  Widget build(BuildContext context) =>
+      StatusChip(status, color: apptStatusColor(status), background: apptStatusBackground(status));
 }
 
+/// Carte d'indicateur (équivalent de components/KpiCard.tsx) :
+/// bandeau coloré à gauche, libellé, grand chiffre.
 class KpiCard extends StatelessWidget {
   const KpiCard({
     super.key,
@@ -258,39 +321,95 @@ class KpiCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? Theme.of(context).colorScheme.primary;
-    return Card(
-      clipBehavior: Clip.antiAlias,
+    final c = color ?? AppColors.teal;
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, color: c),
-            const Spacer(),
-            Text(value, style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: c, fontWeight: FontWeight.bold)),
-            Text(label, style: Theme.of(context).textTheme.bodySmall),
-          ]),
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border),
+            boxShadow: const [
+              BoxShadow(color: Color(0x0A0F172A), blurRadius: 10, offset: Offset(0, 2)),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(13),
+            child: IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Container(width: 5, color: c),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 14, 16),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              label,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  color: AppColors.muted, fontSize: 13.5, fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              value,
+                              style: const TextStyle(
+                                  color: AppColors.inkStrong,
+                                  fontSize: 30,
+                                  height: 1.1,
+                                  fontWeight: FontWeight.w800),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: c.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Icon(icon, size: 20, color: c),
+                      ),
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
+/// Grille d'indicateurs : le nombre de colonnes s'adapte à la largeur.
 class KpiGrid extends StatelessWidget {
   const KpiGrid({super.key, required this.children});
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => GridView.count(
-        crossAxisCount: MediaQuery.of(context).size.width > 700 ? 4 : 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: 1.5,
-        children: children,
-      );
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        const gap = 14.0;
+        final width = box.maxWidth.isFinite ? box.maxWidth : 600.0;
+        final cols = (width / 230).floor().clamp(1, 4);
+        final itemWidth = (width - gap * (cols - 1)) / cols;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [for (final c in children) SizedBox(width: itemWidth, child: c)],
+          ),
+        );
+      });
 }
 
 class SectionTitle extends StatelessWidget {
@@ -298,8 +417,12 @@ class SectionTitle extends StatelessWidget {
   final String text;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
-        child: Text(text, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+        padding: const EdgeInsets.fromLTRB(0, 20, 0, 10),
+        child: Text(
+          text,
+          style: const TextStyle(
+              color: AppColors.inkStrong, fontSize: 17, fontWeight: FontWeight.w700),
+        ),
       );
 }
 
@@ -314,8 +437,8 @@ class RatingStars extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: List.generate(5, (i) {
           final filled = rating >= i + 0.5;
-          final icon = Icon(filled ? Icons.star : Icons.star_border,
-              size: size, color: Colors.amber.shade700);
+          final icon = Icon(filled ? Icons.star_rounded : Icons.star_outline_rounded,
+              size: size, color: const Color(0xFFD99A06));
           return onChanged == null
               ? icon
               : GestureDetector(onTap: () => onChanged!(i + 1), child: icon);
@@ -331,9 +454,9 @@ class InfoRow extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 16, color: Theme.of(context).colorScheme.outline),
+          Icon(icon, size: 16, color: AppColors.teal),
           const SizedBox(width: 8),
-          Expanded(child: Text(text)),
+          Expanded(child: Text(text, style: const TextStyle(color: AppColors.muted, fontSize: 13.5))),
         ]),
       );
 }
@@ -350,8 +473,11 @@ class BusyButton extends StatelessWidget {
   Widget build(BuildContext context) => FilledButton.icon(
         onPressed: busy ? null : onPressed,
         icon: busy
-            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-            : Icon(icon ?? Icons.check),
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+            : Icon(icon ?? Icons.check, size: 18),
         label: Text(label),
       );
 }
