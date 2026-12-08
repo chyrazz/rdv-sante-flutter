@@ -158,7 +158,9 @@ class PrescriptionCard extends StatelessWidget {
                 style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
                 onPressed: () async {
                   if (!await confirm(context, 'Supprimer', 'Supprimer cette ordonnance ?',
-                      action: 'Supprimer', danger: true)) return;
+                      action: 'Supprimer', danger: true)) {
+                    return;
+                  }
                   try {
                     await context.read<RdvApi>().deletePrescription(p.id);
                     onChanged();

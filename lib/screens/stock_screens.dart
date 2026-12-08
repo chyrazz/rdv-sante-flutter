@@ -306,7 +306,9 @@ class _StockActionsState extends State<_StockActions> {
                 ? null
                 : () async {
                     if (!await confirm(context, 'Supprimer', 'Supprimer « ${item.medication.name} » du stock ?',
-                        action: 'Supprimer', danger: true)) return;
+                        action: 'Supprimer', danger: true)) {
+                    return;
+                  }
                     _run((api) => api.deleteStockItem(item.id), 'Article supprimé.');
                   },
             icon: const Icon(Icons.delete_outline),

@@ -262,7 +262,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> with AutomaticKeepAliv
         final s = _s ??= loaded.copy();
         return ListView(padding: const EdgeInsets.all(16), children: [
           DropdownButtonFormField<int>(
-            value: s.slotMinutes,
+            initialValue: s.slotMinutes,
             decoration: const InputDecoration(labelText: 'Durée d\'un créneau'),
             items: [for (final m in slotDurations) DropdownMenuItem(value: m, child: Text('$m minutes'))],
             onChanged: (v) => setState(() => s.slotMinutes = v ?? 30),
@@ -418,7 +418,9 @@ class _MedicationsScreenState extends State<MedicationsScreen> {
                           onTap: () => _edit(m),
                           onLongPress: () async {
                             if (!await confirm(context, 'Supprimer', 'Supprimer « ${m.name} » du catalogue ?',
-                                action: 'Supprimer', danger: true)) return;
+                                action: 'Supprimer', danger: true)) {
+                    return;
+                  }
                             try {
                               await api.deleteMedication(m.id);
                               reload();
@@ -507,7 +509,7 @@ class _MedicationFormState extends State<_MedicationForm> {
             const SizedBox(width: 8),
             Expanded(
               child: DropdownButtonFormField<String>(
-                value: _form,
+                initialValue: _form,
                 decoration: const InputDecoration(labelText: 'Forme'),
                 items: [for (final e in medicationForms.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
                 onChanged: (v) => setState(() => _form = v ?? 'TABLET'),

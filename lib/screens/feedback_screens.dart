@@ -425,7 +425,8 @@ class _FeedbackFormScreenState extends State<FeedbackFormScreen> {
                       : 'Aucun rendez-vous concerné.');
                 }
                 return DropdownButtonFormField<String>(
-                  value: eligible.any((a) => a.id == _appt?.id) ? _appt!.id : null,
+                  key: ValueKey('appt-$_type'),
+                  initialValue: eligible.any((a) => a.id == _appt?.id) ? _appt!.id : null,
                   isExpanded: true,
                   hint: const Text('Choisir…'),
                   items: [
