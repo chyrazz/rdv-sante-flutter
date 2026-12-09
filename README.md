@@ -1,8 +1,30 @@
 # RDV Santé — version Flutter
 
-Application **Flutter multiplateforme** (Android, iOS, web) de prise de rendez-vous médicaux avec deux profils :
+Application **Flutter multiplateforme** (web, Android, iOS, Windows) de prise de rendez-vous médicaux avec deux profils :
 **patient** et **médecin**. C'est la réécriture, côté client, de
 [rdv-sante](https://github.com/Sara30Othmani/rdv-sante) (Next.js + MongoDB) : mêmes fonctionnalités, mêmes règles métier.
+
+## Technologies
+
+**App (ce dépôt)**
+
+| Technologie | Rôle |
+|---|---|
+| Flutter / Dart | une seule base de code : web, Android, iOS, Windows |
+| Material 3 | composants, thème repris du site (turquoise `#087f8c`, `lib/core/theme.dart`) |
+| `provider` | état de l'application (session, feedbacks, forum) |
+| `http` | appels à l'API ; cookies gérés par le navigateur (web) ou à la main (mobile) |
+| `shared_preferences` | stockage local : adresse du serveur, feedbacks hors-ligne, forum |
+| `image_picker` | photo pour l'analyse IA du forum |
+| `pdf` + `printing` | ordonnances en PDF et impression |
+| `intl` | dates et textes en français |
+| `uuid` | identifiants locaux (clés idempotentes des feedbacks) |
+
+**Backend (projet [rdv-sante](https://github.com/Sara30Othmani/rdv-sante))**
+
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · MongoDB (Atlas) + Mongoose ·
+JWT en cookies HttpOnly (`jsonwebtoken`) · `bcryptjs` · `nodemailer` (Mailtrap) · `idb` (IndexedDB) ·
+Google Gemini (analyse de photo du forum, clé facultative).
 
 ## Architecture
 
@@ -48,17 +70,47 @@ le serveur fait foi (les règles côté app ne servent qu'à l'affichage).
 
 ## Lancer le projet
 
-Prérequis : [Flutter](https://docs.flutter.dev/get-started/install) **≥ 3.27** et le backend rdv-sante en marche
-(voir son `SETUP.md` : MongoDB + `npm run dev`).
+Prérequis : [Flutter](https://docs.flutter.dev/get-started/install) **≥ 3.27**, Node.js 20.6+, un cluster MongoDB
+(Atlas gratuit suffit) et le backend rdv-sante.
+
+### 1. Le backend (une fois installé, seul `npm run dev` est à relancer)
 
 ```bash
-# 1. Générer les dossiers de plateforme (android/, ios/, web/…) – une seule fois
-flutter create . --project-name rdv_sante --org com.rdvsante --platforms=android,ios,web
+git clone https://github.com/Sara30Othmani/rdv-sante.git
+cd rdv-sante
+npm install
+```
 
-# 2. Dépendances
+Créer `.env.local` à la racine du backend (voir son `.env.example`) :
+
+```
+MONGODB_URI=mongodb+srv://UTILISATEUR:MOT_DE_PASSE@cluster0.xxxxx.mongodb.net/rdv_sante?retryWrites=true&w=majority
+JWT_ACCESS_SECRET=<chaîne aléatoire>
+JWT_REFRESH_SECRET=<chaîne aléatoire>
+JWT_ACCESS_EXPIRES=15m
+JWT_REFRESH_EXPIRES=7d
+APP_URL=http://localhost:3000
+# facultatifs : MAILTRAP_* (e-mails), GEMINI_API_KEY (analyse IA de photo)
+```
+
+Dans Atlas, *Network Access* doit autoriser votre adresse IP (sinon : `MongooseServerSelectionError`).
+
+```bash
+npm run seed   # données de démo (⚠ vide les collections)
+npm run dev    # http://localhost:3000
+```
+
+Sans Mailtrap, les liens de vérification d'e-mail s'affichent dans la console du backend.
+
+### 2. L'app Flutter
+
+```bash
 flutter pub get
 
-# 3. Lancer (l'émulateur Android voit le PC sur 10.0.2.2)
+# Web (Chrome) – l'option désactive CORS côté navigateur, pour le développement uniquement
+flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:3000 --web-browser-flag "--disable-web-security"
+
+# Émulateur Android (10.0.2.2 = le PC vu depuis l'émulateur)
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000
 
 # Tests
@@ -66,6 +118,18 @@ flutter test
 ```
 
 L'adresse du serveur se change aussi depuis l'écran de connexion (icône « Serveur »).
+
+### Comptes de démonstration
+
+Mot de passe de tous les comptes : `Password123!` (défini par `scripts/seed.ts` du backend ;
+le README du backend indique `Demo1234`, ce qui est périmé).
+
+| Rôle | E-mail |
+|---|---|
+| Patient | `sarra@demo.tn`, `ahmed@demo.tn` |
+| Médecin | `amel@demo.tn`, `yassine@demo.tn`, `mariem@demo.tn` |
+
+Sur l'écran de connexion, ces comptes sont proposés en puces cliquables (mode debug uniquement).
 
 ### Réglages par plateforme
 
