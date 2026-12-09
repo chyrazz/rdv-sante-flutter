@@ -135,7 +135,6 @@ class _LoginScreenState extends State<LoginScreen> {
           IconButton(tooltip: 'Serveur', icon: const Icon(Icons.dns_outlined), onPressed: _serverDialog),
         ],
         children: [
-          const _Brand(),
           Form(
             key: _form,
             child: Column(children: [
