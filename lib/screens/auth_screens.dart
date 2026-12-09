@@ -186,7 +186,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 label: Text(e),
                 onPressed: () => setState(() {
                   _email.text = e;
-                  _password.text = 'Demo1234';
+                  _password.text = 'Password123!';
                 }),
               ),
           ]),
