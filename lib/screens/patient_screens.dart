@@ -9,6 +9,8 @@ import '../services/rdv_api.dart';
 import '../widgets/common.dart';
 import 'doctor_screens.dart' show CreatePrescriptionScreen;
 import 'feedback_screens.dart';
+import 'meet_widgets.dart';
+import 'patient_files_screen.dart' show openPatientFile;
 import 'prescription_screens.dart';
 
 // ============================================================================
@@ -272,6 +274,7 @@ class BookingScreen extends StatefulWidget {
 class _BookingScreenState extends State<BookingScreen> {
   String? _date;
   String? _time;
+  String _mode = ApptMode.onSite;
   final _reason = TextEditingController();
   bool _busy = false;
 
@@ -288,7 +291,7 @@ class _BookingScreenState extends State<BookingScreen> {
     setState(() => _busy = true);
     try {
       await context.read<RdvApi>().createAppointment(
-            doctorId: widget.doctor.id, date: _date!, time: _time!, reason: reason);
+            doctorId: widget.doctor.id, date: _date!, time: _time!, reason: reason, mode: _mode);
       if (!mounted) return;
       showSnack(context, 'Demande de rendez-vous envoyée.');
       Navigator.pop(context);
@@ -323,6 +326,8 @@ class _BookingScreenState extends State<BookingScreen> {
           }),
           onTime: (v) => setState(() => _time = v),
         ),
+        const SectionTitle('Type de rendez-vous'),
+        ModeSelector(value: _mode, onChanged: (v) => setState(() => _mode = v)),
         const SectionTitle('Motif de la consultation'),
         TextField(
           controller: _reason,
@@ -436,6 +441,12 @@ class _AppointmentCard extends StatelessWidget {
               const SizedBox(height: 6),
               InfoRow(Icons.calendar_today, '${formatDateFr(appt.date)} à ${appt.time}'),
               InfoRow(Icons.notes, appt.reason),
+              const SizedBox(height: 4),
+              Row(children: [
+                ModeTag(appt),
+                const Spacer(),
+                if (appt.isVideo && appt.status == ApptStatus.accepted) JoinCallButton(appt: appt),
+              ]),
             ]),
           ),
         ),
@@ -461,18 +472,35 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
 
   bool get _doctor => widget.user.isDoctor;
 
-  Future<void> _patch(Map<String, dynamic> body, String okMessage) async {
+  Future<bool> _patch(Map<String, dynamic> body, String okMessage) async {
     setState(() => _busy = true);
     try {
       final next = await context.read<RdvApi>().patchAppointment(_a.id, body);
-      if (!mounted) return;
+      if (!mounted) return true;
       setState(() => _a = next);
       showSnack(context, okMessage);
+      return true;
     } catch (e) {
       if (mounted) showSnack(context, errorText(e), error: true);
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Médecin : ajoute / modifie le lien Google Meet.
+  Future<void> _meetLink() async {
+    final next = await askMeetLink(context, _a);
+    if (next != null && mounted) {
+      setState(() => _a = next);
+      showSnack(context, 'Lien Google Meet enregistré.');
+    }
+  }
+
+  /// Médecin : accepte, puis propose d'ajouter le lien si c'est une visio.
+  Future<void> _accept() async {
+    final ok = await _patch({'status': ApptStatus.accepted}, 'Rendez-vous accepté.');
+    if (ok && mounted && _a.isVideo) await _meetLink();
   }
 
   Future<void> _cancel() async {
@@ -500,12 +528,7 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
     if (created == true && mounted) {
       setState(() {
         _presKey++;
-        _a = Appointment(
-          id: _a.id, patientId: _a.patientId, patientName: _a.patientName,
-          doctorId: _a.doctorId, doctorName: _a.doctorName, specialty: _a.specialty,
-          date: _a.date, time: _a.time, reason: _a.reason, status: ApptStatus.done,
-          notes: _a.notes, cancelReason: _a.cancelReason,
-        );
+        _a = _a.copyWith(status: ApptStatus.done);
       });
     }
   }
@@ -519,7 +542,7 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
       if (a.status == ApptStatus.pending) {
         actions.addAll([
           FilledButton.icon(
-            onPressed: _busy ? null : () => _patch({'status': ApptStatus.accepted}, 'Rendez-vous accepté.'),
+            onPressed: _busy ? null : _accept,
             icon: const Icon(Icons.check),
             label: const Text('Accepter'),
           ),
@@ -536,11 +559,29 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
           ),
         ]);
       }
+      if (a.isVideo && a.status == ApptStatus.accepted) {
+        actions.addAll([
+          JoinCallButton(appt: a),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _meetLink,
+            icon: const Icon(Icons.add_link),
+            label: Text(a.hasMeetUrl ? 'Modifier le lien Meet' : 'Ajouter le lien Meet'),
+          ),
+        ]);
+      }
       if (a.status == ApptStatus.accepted) {
         actions.add(FilledButton.icon(
           onPressed: _busy ? null : () => _patch({'status': ApptStatus.done}, 'Consultation terminée.'),
           icon: const Icon(Icons.task_alt),
           label: const Text('Marquer comme terminé'),
+        ));
+      }
+      if (a.canViewPatientFile) {
+        actions.add(OutlinedButton.icon(
+          onPressed: () => openPatientFile(context,
+              user: widget.user, patientId: a.patientId, patientName: a.patientName),
+          icon: const Icon(Icons.folder_shared),
+          label: const Text('Fiche patient'),
         ));
       }
       if (a.status == ApptStatus.accepted || a.status == ApptStatus.done) {
@@ -550,11 +591,21 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
         ]);
       }
     } else {
-      if (a.isActive) {
-        actions.addAll([
-          FilledButton.icon(onPressed: _busy ? null : _edit, icon: const Icon(Icons.edit_calendar), label: const Text('Modifier')),
-          OutlinedButton.icon(onPressed: _busy ? null : _cancel, icon: const Icon(Icons.event_busy), label: const Text('Annuler')),
-        ]);
+      // Visio acceptée : rejoindre la réunion Google Meet
+      if (a.isVideo && a.status == ApptStatus.accepted) actions.add(JoinCallButton(appt: a));
+      // En attente : modifier + annuler. Accepté : annuler seulement.
+      // Refusé / annulé / terminé : aucune action.
+      if (a.canPatientEdit) {
+        actions.add(FilledButton.icon(
+            onPressed: _busy ? null : _edit,
+            icon: const Icon(Icons.edit_calendar),
+            label: const Text('Modifier')));
+      }
+      if (a.canPatientCancel) {
+        actions.add(OutlinedButton.icon(
+            onPressed: _busy ? null : _cancel,
+            icon: const Icon(Icons.event_busy),
+            label: const Text('Annuler')));
       }
       if (a.status == ApptStatus.done || a.status == ApptStatus.accepted) {
         actions.add(OutlinedButton.icon(
@@ -585,6 +636,13 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
               const Divider(height: 24),
               InfoRow(Icons.calendar_today, formatDateFr(a.date)),
               InfoRow(Icons.schedule, a.time),
+              InfoRow(a.isVideo ? Icons.videocam_outlined : Icons.location_on_outlined,
+                  a.isVideo ? 'Visioconférence (Google Meet)' : 'Sur place'),
+              if (a.isVideo && a.status == ApptStatus.accepted && !a.hasMeetUrl)
+                InfoRow(Icons.hourglass_empty,
+                    _doctor
+                        ? 'Ajoutez le lien Meet pour que le patient puisse rejoindre.'
+                        : 'Le médecin n\'a pas encore ajouté le lien de la réunion.'),
               InfoRow(Icons.notes, a.reason),
               if (a.cancelReason != null && a.cancelReason!.isNotEmpty)
                 InfoRow(Icons.info_outline, 'Motif d\'annulation : ${a.cancelReason}'),
@@ -625,6 +683,7 @@ class EditAppointmentScreen extends StatefulWidget {
 class _EditAppointmentScreenState extends State<EditAppointmentScreen> {
   late String _date = widget.appt.date;
   late String _time = widget.appt.time;
+  late String _mode = widget.appt.mode;
   late final _reason = TextEditingController(text: widget.appt.reason);
   bool _busy = false;
 
@@ -640,11 +699,10 @@ class _EditAppointmentScreenState extends State<EditAppointmentScreen> {
         'date': _date,
         'time': _time,
         'reason': reason,
+        'mode': _mode,
       });
       if (!mounted) return;
-      showSnack(context, next.status == ApptStatus.pending && widget.appt.status == ApptStatus.accepted
-          ? 'Modifié : le médecin doit à nouveau confirmer.'
-          : 'Rendez-vous modifié.');
+      showSnack(context, 'Rendez-vous modifié.');
       Navigator.pop(context, next);
     } catch (e) {
       if (mounted) showSnack(context, errorText(e), error: true);
@@ -667,11 +725,6 @@ class _EditAppointmentScreenState extends State<EditAppointmentScreen> {
           }
           return ListView(padding: const EdgeInsets.all(16), children: [
             Text('Avec ${doc.name} · ${doc.specialty}'),
-            if (widget.appt.status == ApptStatus.accepted)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text('Changer l\'horaire remettra le rendez-vous « en attente » de confirmation.'),
-              ),
             SlotPicker(
               schedule: doc.schedule,
               date: _date,
@@ -682,6 +735,8 @@ class _EditAppointmentScreenState extends State<EditAppointmentScreen> {
               }),
               onTime: (v) => setState(() => _time = v),
             ),
+            const SectionTitle('Type de rendez-vous'),
+            ModeSelector(value: _mode, onChanged: (v) => setState(() => _mode = v)),
             const SectionTitle('Motif'),
             TextField(controller: _reason, maxLines: 3, maxLength: 500),
             const SizedBox(height: 12),

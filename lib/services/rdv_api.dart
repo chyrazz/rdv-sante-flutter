@@ -2,6 +2,7 @@ import '../core/api_client.dart';
 import '../core/json_util.dart';
 import '../models/appointment.dart';
 import '../models/medication.dart';
+import '../models/patient_record.dart';
 import '../models/schedule.dart';
 import '../models/stock.dart';
 
@@ -23,12 +24,14 @@ class RdvApi {
     required String date,
     required String time,
     required String reason,
+    String mode = ApptMode.onSite,
   }) async =>
       Appointment.fromJson(asMap(await client.post('/api/appointments', body: {
         'doctorId': doctorId,
         'date': date,
         'time': time,
         'reason': reason,
+        'mode': mode,
       })));
 
   Future<Appointment> patchAppointment(String id, Map<String, dynamic> body) async =>
@@ -69,6 +72,37 @@ class RdvApi {
       schedule: WeeklySchedule.fromJson(asMap(res['schedule'])),
       outsideCount: asInt(res['outsideCount']),
     );
+  }
+
+
+  // --- Dossier médical du patient -----------------------------------------
+
+  /// Dossier du patient connecté (null s'il n'existe pas encore sur le serveur).
+  Future<PatientRecord?> patientRecord() async {
+    try {
+      final res = asMap(await client.get('/api/patient/record'));
+      final rec = res['record'];
+      return rec is Map ? PatientRecord.fromJson(asMap(rec)) : null;
+    } on ApiException catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  Future<void> savePatientRecord(PatientRecord r) =>
+      client.put('/api/patient/record', body: r.toJson());
+
+  /// Dossier d'un patient, pour le médecin (le serveur vérifie qu'il existe
+  /// un rendez-vous entre eux). null = le patient n'a pas rempli son dossier.
+  Future<PatientRecord?> doctorViewPatientRecord(String patientId) async {
+    try {
+      final res = asMap(await client.get('/api/patients/$patientId/record'));
+      final rec = res['record'];
+      return rec is Map ? PatientRecord.fromJson(asMap(rec)) : null;
+    } on ApiException catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
   }
 
   // --- Médicaments --------------------------------------------------------

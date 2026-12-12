@@ -7,6 +7,7 @@ import 'screens/auth_screens.dart';
 import 'screens/home_shell.dart';
 import 'services/auth_provider.dart';
 import 'services/feedback_store.dart';
+import 'services/patient_record_store.dart';
 
 class RdvApp extends StatelessWidget {
   const RdvApp({super.key});
@@ -38,7 +39,10 @@ class AuthGate extends StatelessWidget {
     final auth = context.watch<AuthProvider>();
     // Lie le stockage hors-ligne des feedbacks à l'utilisateur connecté.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (context.mounted) context.read<FeedbackStore>().bind(auth.user);
+      if (context.mounted) {
+        context.read<FeedbackStore>().bind(auth.user);
+        context.read<PatientRecordStore>().bind(auth.user);
+      }
     });
     if (!auth.ready) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));

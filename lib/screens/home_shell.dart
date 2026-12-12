@@ -6,9 +6,13 @@ import '../models/user.dart';
 import '../services/auth_provider.dart';
 import '../services/feedback_store.dart';
 import '../widgets/common.dart';
+import 'doctor_appointments_screen.dart';
+import 'doctor_dashboard_screen.dart';
 import 'doctor_screens.dart';
 import 'feedback_screens.dart';
 import 'forum_screens.dart';
+import 'patient_files_screen.dart';
+import 'patient_record_screens.dart';
 import 'patient_screens.dart';
 import 'prescription_screens.dart';
 import 'stock_screens.dart';
@@ -41,7 +45,9 @@ class _HomeShellState extends State<HomeShell> {
           _Section('profile', 'Profil & horaires', Icons.badge_outlined,
               (c, u, go) => const DoctorProfileScreen()),
           _Section('appointments', 'Rendez-vous patients', Icons.event_note_outlined,
-              (c, u, go) => AppointmentsScreen(user: u)),
+              (c, u, go) => DoctorAppointmentsScreen(user: u)),
+          _Section('patients', 'Dossiers des patients', Icons.folder_shared_outlined,
+              (c, u, go) => PatientFilesScreen(user: u)),
           _Section('prescriptions', 'Ordonnances', Icons.description_outlined,
               (c, u, go) => PrescriptionsScreen(user: u)),
           _Section('medications', 'Médicaments', Icons.medication_outlined,
@@ -56,6 +62,8 @@ class _HomeShellState extends State<HomeShell> {
       : [
           _Section('doctors', 'Médecins', Icons.search,
               (c, u, go) => const DoctorsScreen()),
+          _Section('record', 'Mon dossier médical', Icons.folder_shared_outlined,
+              (c, u, go) => PatientRecordScreen(user: u)),
           _Section('appointments', 'Mes rendez-vous', Icons.event_note_outlined,
               (c, u, go) => AppointmentsScreen(user: u)),
           _Section('prescriptions', 'Mes ordonnances', Icons.description_outlined,

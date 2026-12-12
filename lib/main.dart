@@ -8,6 +8,7 @@ import 'core/api_client.dart';
 import 'services/auth_provider.dart';
 import 'services/feedback_store.dart';
 import 'services/forum_store.dart';
+import 'services/patient_record_store.dart';
 import 'services/rdv_api.dart';
 
 Future<void> main() async {
@@ -27,6 +28,7 @@ Future<void> main() async {
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
       ChangeNotifierProvider<FeedbackStore>(create: (_) => FeedbackStore(api, prefs)),
       ChangeNotifierProvider<ForumStore>(create: (_) => ForumStore(api, prefs)),
+      ChangeNotifierProvider<PatientRecordStore>(create: (_) => PatientRecordStore(api, prefs)),
     ],
     child: const RdvApp(),
   ));
