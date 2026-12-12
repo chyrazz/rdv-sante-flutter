@@ -4,100 +4,9 @@ import 'package:provider/provider.dart';
 import '../models/appointment.dart';
 import '../models/medication.dart';
 import '../models/schedule.dart';
-import '../models/stock.dart';
-import '../models/user.dart';
-import '../services/feedback_store.dart';
 import '../services/rdv_api.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
-import '../models/feedback.dart';
-
-// ============================================================================
-// Tableau de bord
-// ============================================================================
-
-class _DashboardData {
-  _DashboardData(this.appts, this.prescriptions, this.medications, this.stock);
-  final List<Appointment> appts;
-  final int prescriptions;
-  final int medications;
-  final StockOverview? stock; // null si indisponible
-}
-
-class DoctorDashboardScreen extends StatelessWidget {
-  const DoctorDashboardScreen({super.key, required this.user, required this.goTo});
-  final AppUser user;
-  final void Function(String id) goTo;
-
-  @override
-  Widget build(BuildContext context) {
-    final api = context.read<RdvApi>();
-    return LoadView<_DashboardData>(
-      load: () async {
-        final res = await Future.wait<dynamic>([
-          api.appointments(),
-          api.prescriptions(),
-          api.medications(),
-          api.stock().then<dynamic>((s) => s).catchError((_) => null),
-        ]);
-        return _DashboardData(
-          res[0] as List<Appointment>,
-          (res[1] as List).length,
-          (res[2] as List).length,
-          res[3] as StockOverview?,
-        );
-      },
-      builder: (context, d, reload) {
-        final today = isoDate(DateTime.now());
-        final upcoming = d.appts.where((a) => a.status == ApptStatus.accepted && a.date.compareTo(today) >= 0).length;
-        final pending = d.appts.where((a) => a.status == ApptStatus.pending).length;
-        final done = d.appts.where((a) => a.status == ApptStatus.done).length;
-        final stock = d.stock;
-        final fb = context.watch<FeedbackStore>().items;
-        final reviews = fb.where((f) => f.isReview && f.rating != null).toList();
-        final avg = reviews.isEmpty
-            ? null
-            : reviews.map((f) => f.rating!).reduce((a, b) => a + b) / reviews.length;
-        final openComplaints =
-            fb.where((f) => !f.isReview && f.status != FbStatus.closed && f.status != FbStatus.resolved).length;
-
-        return RefreshList(onRefresh: reload, children: [
-          Text('Bonjour ${user.name}', style: Theme.of(context).textTheme.titleLarge),
-          const SectionTitle('Rendez-vous'),
-          KpiGrid(children: [
-            KpiCard(label: 'À venir', value: '$upcoming', icon: Icons.event_available, color: AppColors.green, onTap: () => goTo('appointments')),
-            KpiCard(label: 'En attente', value: '$pending', icon: Icons.hourglass_top, color: AppColors.amber, onTap: () => goTo('appointments')),
-            KpiCard(label: 'Clôturés', value: '$done', icon: Icons.task_alt, color: AppColors.teal, onTap: () => goTo('appointments')),
-          ]),
-          const SectionTitle('Ordonnances & médicaments'),
-          KpiGrid(children: [
-            KpiCard(label: 'Ordonnances délivrées', value: '${d.prescriptions}', icon: Icons.description, onTap: () => goTo('prescriptions')),
-            KpiCard(label: 'Catalogue médicaments', value: '${d.medications}', icon: Icons.medication, onTap: () => goTo('medications')),
-          ]),
-          if (stock != null) ...[
-            const SectionTitle('Stock'),
-            KpiGrid(children: [
-              KpiCard(label: 'Références en stock', value: '${stock.kpis.totalItems}', icon: Icons.inventory_2, onTap: () => goTo('stock')),
-              KpiCard(
-                label: 'Alertes stock & ruptures',
-                value: '${stock.kpis.lowStockCount + stock.kpis.outOfStockCount}',
-                icon: Icons.warning_amber,
-                color: AppColors.amber,
-                onTap: () => goTo('stock'),
-              ),
-              KpiCard(label: 'Alertes péremption', value: '${stock.kpis.expiringCount}', icon: Icons.timer_outlined, color: AppColors.danger, onTap: () => goTo('stock')),
-            ]),
-          ],
-          const SectionTitle('Retours patients'),
-          KpiGrid(children: [
-            KpiCard(label: 'Note moyenne', value: avg == null ? '—' : avg.toStringAsFixed(1), icon: Icons.star, color: AppColors.amber, onTap: () => goTo('feedbacks')),
-            KpiCard(label: 'Réclamations à traiter', value: '$openComplaints', icon: Icons.report_problem_outlined, color: AppColors.danger, onTap: () => goTo('feedbacks')),
-          ]),
-        ]);
-      },
-    );
-  }
-}
 
 // ============================================================================
 // Profil & horaires
@@ -130,6 +39,7 @@ class _ProfileFormState extends State<_ProfileForm> with AutomaticKeepAliveClien
   final _price = TextEditingController();
   bool _busy = false;
   bool _loaded = false;
+  bool _locked = false; // spécialité + licence renseignées : non modifiables
 
   @override
   bool get wantKeepAlive => true;
@@ -140,6 +50,7 @@ class _ProfileFormState extends State<_ProfileForm> with AutomaticKeepAliveClien
     // « À renseigner » est la valeur par défaut posée à l'inscription.
     String clean(String v) => v == 'À renseigner' ? '' : v;
     _specialty.text = clean(p.specialty);
+    _locked = _specialty.text.trim().isNotEmpty && p.licenseNumber.trim().isNotEmpty;
     _address.text = p.address;
     _city.text = clean(p.city);
     _license.text = p.licenseNumber;
@@ -165,7 +76,10 @@ class _ProfileFormState extends State<_ProfileForm> with AutomaticKeepAliveClien
             licenseNumber: _license.text.trim(),
             price: price,
           );
-      if (mounted) showSnack(context, 'Profil mis à jour avec succès.');
+      if (mounted) {
+        setState(() => _locked = true); // spécialité et licence sont renseignées
+        showSnack(context, 'Profil mis à jour avec succès.');
+      }
     } catch (e) {
       if (mounted) showSnack(context, errorText(e), error: true);
     } finally {
@@ -180,10 +94,36 @@ class _ProfileFormState extends State<_ProfileForm> with AutomaticKeepAliveClien
       load: context.read<RdvApi>().doctorProfile,
       builder: (context, profile, reload) {
         _fill(profile);
+        InputDecoration lockable(String label) => InputDecoration(
+              labelText: label,
+              filled: _locked,
+              fillColor: AppColors.slateSoft,
+              suffixIcon: _locked ? const Icon(Icons.lock_outline, size: 18) : null,
+            );
         return ListView(padding: const EdgeInsets.all(16), children: [
-          TextField(controller: _specialty, decoration: const InputDecoration(labelText: 'Spécialité *')),
+          if (_locked) ...[
+            const AppCard(
+              color: AppColors.tealMist,
+              child: Padding(
+                padding: EdgeInsets.all(12),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.info_outline, size: 18, color: AppColors.teal),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'La spécialité et le n° d\'ordre sont validés : ils ne sont plus modifiables. '
+                      'Contactez le support pour un changement.',
+                      style: TextStyle(color: AppColors.subtle, fontSize: 13.5),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          TextField(controller: _specialty, enabled: !_locked, decoration: lockable('Spécialité *')),
           const SizedBox(height: 12),
-          TextField(controller: _license, decoration: const InputDecoration(labelText: 'N° d\'ordre / licence *')),
+          TextField(controller: _license, enabled: !_locked, decoration: lockable('N° d\'ordre / licence *')),
           const SizedBox(height: 12),
           TextField(controller: _address, decoration: const InputDecoration(labelText: 'Adresse du cabinet *')),
           const SizedBox(height: 12),
