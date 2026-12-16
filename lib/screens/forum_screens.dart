@@ -62,6 +62,38 @@ class _ForumListScreenState extends State<ForumListScreen> {
         _formOpen = true;
         _editId = editId;
       });
+  /// Écran étroit : la question / le formulaire s'ouvre dans une fenêtre popup.
+  Future<void> _popupQuestion(String id) => showDialog<void>(
+        context: context,
+        builder: (dctx) => _PopupFrame(
+          child: ForumQuestionScreen(
+            questionId: id,
+            user: widget.user,
+            onClose: () => Navigator.pop(dctx),
+            onEdit: (qid) {
+              Navigator.pop(dctx);
+              _popupForm(qid);
+            },
+          ),
+        ),
+      );
+
+  Future<void> _popupForm([String? editId]) => showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dctx) => _PopupFrame(
+          child: ForumFormScreen(
+            user: widget.user,
+            questionId: editId,
+            onCancel: () => Navigator.pop(dctx),
+            onDone: (qid) {
+              Navigator.pop(dctx);
+              _popupQuestion(qid);
+            },
+          ),
+        ),
+      );
+
   void _closePanel() => setState(() {
         _openId = null;
         _formOpen = false;
@@ -85,9 +117,7 @@ class _ForumListScreenState extends State<ForumListScreen> {
     return Scaffold(
       floatingActionButton: canAskQuestion(widget.user)
           ? FloatingActionButton.extended(
-              onPressed: () => wide
-                  ? _showForm()
-                  : Navigator.push(context, MaterialPageRoute(builder: (_) => ForumFormScreen(user: widget.user))),
+              onPressed: () => wide ? _showForm() : _popupForm(),
               icon: const Icon(Icons.add),
               label: const Text('Question'),
             )
@@ -124,11 +154,7 @@ class _ForumListScreenState extends State<ForumListScreen> {
                       child: AppCard(
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
-                          onTap: () => wide
-                              ? _showQuestion(s.question.id)
-                              : Navigator.push(context, MaterialPageRoute(
-                                  builder: (_) => ForumQuestionScreen(questionId: s.question.id, user: widget.user),
-                                )),
+                          onTap: () => wide ? _showQuestion(s.question.id) : _popupQuestion(s.question.id),
                           child: Padding(
                             padding: const EdgeInsets.all(14),
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -645,6 +671,26 @@ class _PinnedAiCard extends StatelessWidget {
           ],
         ],
       ]),
+    );
+  }
+}
+
+
+/// Cadre de la fenêtre popup du forum (coins arrondis, taille bornée).
+class _PopupFrame extends StatelessWidget {
+  const _PopupFrame({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    return Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 640, maxHeight: size.height * 0.9, minHeight: size.height * 0.6),
+        child: SizedBox(width: 640, height: size.height * 0.9, child: child),
+      ),
     );
   }
 }
