@@ -24,6 +24,9 @@ class AppColors {
   static const green = Color(0xFF147D53);
   static const greenSoft = Color(0xFFE3F7ED);
   static const slateSoft = Color(0xFFE8EDF3);
+  static const ai = Color(0xFF6D28D9); // réponse de l'IA épinglée
+  static const aiSoft = Color(0xFFF4EFFE);
+  static const aiBorder = Color(0xFFD9CCFA);
 }
 
 ThemeData buildAppTheme() {

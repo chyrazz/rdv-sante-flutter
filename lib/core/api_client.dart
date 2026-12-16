@@ -64,8 +64,8 @@ class ApiClient {
 
   Future<dynamic> get(String path, {Map<String, String>? query}) =>
       send('GET', path, query: query);
-  Future<dynamic> post(String path, {Object? body}) =>
-      send('POST', path, body: body ?? const {});
+  Future<dynamic> post(String path, {Object? body, Duration? timeout}) =>
+      send('POST', path, body: body ?? const {}, timeout: timeout);
   Future<dynamic> put(String path, {Object? body}) =>
       send('PUT', path, body: body ?? const {});
   Future<dynamic> patch(String path, {Object? body}) =>
@@ -78,6 +78,7 @@ class ApiClient {
     Object? body,
     Map<String, String>? query,
     bool allowRefresh = true,
+    Duration? timeout,
   }) async {
     final req = http.Request(method, _uri(path, query));
     req.headers['Accept'] = 'application/json';
@@ -92,7 +93,7 @@ class ApiClient {
 
     http.Response res;
     try {
-      final streamed = await _http.send(req).timeout(const Duration(seconds: 25));
+      final streamed = await _http.send(req).timeout(timeout ?? const Duration(seconds: 25));
       res = await http.Response.fromStream(streamed);
     } catch (_) {
       throw ApiException(
@@ -108,7 +109,7 @@ class ApiClient {
         _canRefresh(path) &&
         await _refresh()) {
       return send(method, path,
-          body: body, query: query, allowRefresh: false);
+          body: body, query: query, allowRefresh: false, timeout: timeout);
     }
 
     if (res.statusCode < 200 || res.statusCode >= 300) {

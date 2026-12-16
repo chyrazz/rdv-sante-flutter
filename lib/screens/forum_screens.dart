@@ -28,7 +28,7 @@ class _AuthorBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (role) {
         'DOCTOR' => StatusChip('Médecin', color: AppColors.teal),
-        'AI' => StatusChip('IA', color: Colors.purple.shade700),
+        'AI' => StatusChip('IA', color: AppColors.ai),
         _ => const SizedBox.shrink(),
       };
 }
@@ -108,6 +108,10 @@ class _ForumListScreenState extends State<ForumListScreen> {
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Row(children: [
                                 Expanded(child: Text(s.question.title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold))),
+                                if (s.replies.any((r) => r.isAi)) ...[
+                                  const Icon(Icons.push_pin, size: 16, color: AppColors.ai),
+                                  const SizedBox(width: 4),
+                                ],
                                 if (s.question.photo != null) const Icon(Icons.photo, size: 18),
                                 const SizedBox(width: 6),
                                 StatusChip(s.closed ? 'Clôturée' : 'Ouverte', color: s.closed ? AppColors.subtle : AppColors.green),
@@ -151,6 +155,15 @@ class _ForumQuestionScreenState extends State<ForumQuestionScreen> {
   final _reply = TextEditingController();
   bool _busy = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // Photo pas encore analysée (ex. coupure réseau juste après la publication) : on relance l'IA.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<ForumStore>().resumePendingAnalysis(widget.user, widget.questionId);
+    });
+  }
+
   Future<void> _run(Future<void> Function() job, {String? ok}) async {
     setState(() => _busy = true);
     try {
@@ -174,6 +187,13 @@ class _ForumQuestionScreenState extends State<ForumQuestionScreen> {
     final replies = store.replies(q.id);
     final closed = isQuestionClosed(q, replies);
     final bytes = _photoBytes(q.photo);
+    // La réponse de l'IA est épinglée en tête ; les autres réponses suivent.
+    final aiReply = replies.where((r) => r.isAi).firstOrNull;
+    final others = replies.where((r) => !r.isAi).toList();
+    final analyzing = store.isAnalyzing(q.id);
+    final canAnalyze = canRequestAiAnalysis(q, u);
+    final showAiBox = aiReply != null ||
+        (q.photo != null && canAnalyze && (analyzing || q.aiAnalysis == 'failed' || q.aiAnalysis == 'pending'));
 
     return Scaffold(
       appBar: AppBar(
@@ -210,27 +230,31 @@ class _ForumQuestionScreenState extends State<ForumQuestionScreen> {
             if (bytes != null) ...[
               const SizedBox(height: 12),
               ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(bytes, fit: BoxFit.cover)),
-              if (canRequestAiAnalysis(q, u)) ...[
-                const SizedBox(height: 8),
-                if (q.aiAnalysis == 'done')
-                  const Text('Analyse de l\'IA ajoutée ci-dessous.', style: TextStyle(fontSize: 12))
-                else
-                  BusyButton(
-                    busy: _busy,
-                    icon: Icons.auto_awesome,
-                    label: q.aiAnalysis == 'failed' ? 'Relancer l\'analyse IA' : 'Analyser la photo (IA)',
-                    onPressed: () => _run(() => store.analyzePhoto(u, q.id), ok: 'Analyse ajoutée.'),
-                  ),
-              ],
             ],
             if (closed && q.closedBy != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: Text('Clôturée suite à la réponse de ${q.closedBy}.', style: const TextStyle(fontStyle: FontStyle.italic)),
               ),
-            SectionTitle('Réponses (${replies.length})'),
-            if (replies.isEmpty) const Text('Aucune réponse pour le moment.'),
-            for (final r in replies)
+            if (showAiBox)
+              _PinnedAiCard(
+                reply: aiReply,
+                analyzing: analyzing || (aiReply == null && q.aiAnalysis == 'pending'),
+                error: store.aiError(q.id),
+                canRetry: canAnalyze && !analyzing,
+                onRetry: () => _run(() => store.analyzePhoto(u, q.id)),
+                onDelete: (aiReply != null && canDeleteReply(aiReply, u))
+                    ? () async {
+                        if (await confirm(context, 'Supprimer', 'Supprimer la réponse de l\'IA ?',
+                            action: 'Supprimer', danger: true)) {
+                          _run(() => store.deleteReply(u, aiReply.id));
+                        }
+                      }
+                    : null,
+              ),
+            SectionTitle('Réponses (${others.length})'),
+            if (others.isEmpty) const Text('Aucune réponse pour le moment.'),
+            for (final r in others)
               AppCard(
                 margin: const EdgeInsets.only(bottom: 8),
                 color: r.isDoctor ? Colors.teal.withValues(alpha: 0.08) : null,
@@ -405,6 +429,25 @@ class _ForumFormScreenState extends State<ForumFormScreen> {
           decoration: const InputDecoration(labelText: 'Votre question'),
         ),
         const SectionTitle('Photo (facultatif)'),
+        Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.aiSoft,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.aiBorder),
+          ),
+          child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.auto_awesome, size: 18, color: AppColors.ai),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Ajoutez une photo : l\'IA l\'analyse automatiquement et sa réponse est épinglée en haut de la discussion.',
+                style: TextStyle(fontSize: 13, color: AppColors.ink),
+              ),
+            ),
+          ]),
+        ),
         if (bytes != null)
           Stack(children: [
             ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(bytes, height: 200, width: double.infinity, fit: BoxFit.cover)),
@@ -424,6 +467,93 @@ class _ForumFormScreenState extends State<ForumFormScreen> {
           OutlinedButton.icon(onPressed: _pick, icon: const Icon(Icons.add_a_photo), label: const Text('Ajouter une photo')),
         const SizedBox(height: 16),
         BusyButton(busy: _busy, onPressed: _save, label: 'Publier', icon: Icons.send),
+      ]),
+    );
+  }
+}
+
+
+// ============================================================================
+// Réponse de l'IA épinglée
+// ============================================================================
+
+class _PinnedAiCard extends StatelessWidget {
+  const _PinnedAiCard({
+    required this.reply,
+    required this.analyzing,
+    required this.error,
+    required this.canRetry,
+    required this.onRetry,
+    this.onDelete,
+  });
+  final ForumReply? reply;
+  final bool analyzing;
+  final String? error;
+  final bool canRetry;
+  final VoidCallback onRetry;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = reply;
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.aiSoft,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.aiBorder, width: 1.5),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.push_pin, size: 18, color: AppColors.ai),
+          const SizedBox(width: 6),
+          const Expanded(
+            child: Text(
+              'Réponse de l\'IA · épinglée',
+              style: TextStyle(color: AppColors.ai, fontWeight: FontWeight.w800, fontSize: 14.5),
+            ),
+          ),
+          if (r != null)
+            Text(formatDateTimeFr(r.createdAt), style: Theme.of(context).textTheme.bodySmall),
+        ]),
+        const SizedBox(height: 10),
+        if (analyzing)
+          const Row(children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.ai),
+            ),
+            SizedBox(width: 10),
+            Expanded(child: Text('L\'IA analyse votre photo…')),
+          ])
+        else if (r != null) ...[
+          SelectableText(r.content),
+          const SizedBox(height: 10),
+          const Text(
+            'Réponse générée automatiquement à titre indicatif : elle ne remplace pas l\'avis d\'un médecin.',
+            style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: AppColors.muted),
+          ),
+          if (onDelete != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(onPressed: onDelete, child: const Text('Supprimer')),
+            ),
+        ] else ...[
+          Text(
+            error ?? 'L\'analyse n\'a pas pu être réalisée.',
+            style: const TextStyle(color: AppColors.danger),
+          ),
+          if (canRetry) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Relancer l\'analyse'),
+            ),
+          ],
+        ],
       ]),
     );
   }

@@ -191,7 +191,7 @@ class RdvApi {
       'title': title,
       'content': content,
       'photo': photoDataUrl,
-    }));
+    }, timeout: const Duration(seconds: 90)));
     return asStr(res['text']);
   }
 }

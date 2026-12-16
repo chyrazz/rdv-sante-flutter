@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -41,6 +42,13 @@ class ForumStore extends ChangeNotifier {
 
   List<ForumQuestion> _questions = [];
   List<ForumReply> _replies = [];
+
+  // Analyses IA en cours / dernières erreurs (par id de question).
+  final Set<String> _analyzing = {};
+  final Map<String, String> _aiErrors = {};
+
+  bool isAnalyzing(String questionId) => _analyzing.contains(questionId);
+  String? aiError(String questionId) => _aiErrors[questionId];
 
   void _load() {
     try {
@@ -106,6 +114,8 @@ class ForumStore extends ChangeNotifier {
     );
     _questions.add(q);
     await _save();
+    // Photo jointe : l'IA répond automatiquement, sa réponse est épinglée en tête du fil.
+    if (q.aiAnalysis == 'pending') _autoAnalyze(u, q.id);
     return q;
   }
 
@@ -133,6 +143,7 @@ class ForumStore extends ChangeNotifier {
       }
     }
     await _save();
+    if (q.aiAnalysis == 'pending') _autoAnalyze(u, q.id);
     return q;
   }
 
@@ -206,13 +217,32 @@ class ForumStore extends ChangeNotifier {
 
   // --- Analyse de la photo par l'IA ------------------------------------------
 
-  /// Envoie la photo au serveur et enregistre le résultat comme première réponse.
+  /// Lance l'analyse en arrière-plan (sans bloquer l'écran) ; les erreurs sont
+  /// conservées dans [aiError] et affichées dans le fil.
+  void _autoAnalyze(AppUser u, String questionId) {
+    unawaited(analyzePhoto(u, questionId).catchError((_) {}));
+  }
+
+  /// Relance l'analyse d'une question restée « pending » (ex. coupure réseau).
+  void resumePendingAnalysis(AppUser u, String questionId) {
+    final q = question(questionId);
+    if (q != null && q.aiAnalysis == 'pending' && canRequestAiAnalysis(q, u)) {
+      _autoAnalyze(u, questionId);
+    }
+  }
+
+  /// Envoie la photo au serveur et enregistre le résultat comme réponse de l'IA,
+  /// épinglée en tête du fil de discussion.
   Future<void> analyzePhoto(AppUser u, String questionId) async {
     final q = question(questionId);
     if (q == null) throw ForumException('Question introuvable.');
     if (!canRequestAiAnalysis(q, u)) {
       throw ForumException('Seul l\'auteur de la question peut demander l\'analyse de sa photo.');
     }
+    if (_analyzing.contains(questionId)) return; // déjà en cours
+    _analyzing.add(questionId);
+    _aiErrors.remove(questionId);
+    notifyListeners();
     try {
       final text = await _api.analyzePhoto(
         title: q.title,
@@ -221,6 +251,7 @@ class ForumStore extends ChangeNotifier {
       );
       final clean = cleanText(text);
       if (clean.isEmpty) throw ForumException('L\'analyse de l\'IA est vide.');
+      if (question(questionId) == null) return; // question supprimée entre-temps
       _replies.removeWhere((r) => r.questionId == questionId && r.isAi);
       final t = _now;
       _replies.add(ForumReply(
@@ -239,8 +270,17 @@ class ForumStore extends ChangeNotifier {
       await _save();
     } on ApiException catch (e) {
       q.aiAnalysis = 'failed';
+      _aiErrors[questionId] = e.message;
       await _save();
       throw ForumException(e.message);
+    } on ForumException catch (e) {
+      q.aiAnalysis = 'failed';
+      _aiErrors[questionId] = e.message;
+      await _save();
+      rethrow;
+    } finally {
+      _analyzing.remove(questionId);
+      notifyListeners();
     }
   }
 
