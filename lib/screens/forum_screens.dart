@@ -48,63 +48,64 @@ class _ForumListScreenState extends State<ForumListScreen> {
   String _q = '';
   String _filter = 'ALL'; // ALL | OPEN | CLOSED | MINE
 
-  // Panneau latéral (écrans larges) : null, une question ouverte ou le formulaire.
-  String? _openId; // question affichée
-  bool _formOpen = false; // formulaire (création ou modification)
-  String? _editId; // question en cours de modification
+  /// Ouvre [builder] dans un panneau latéral à droite (écran large) ou une popup
+  /// centrée (écran étroit) : la liste reste visible, plus de page plein écran.
+  Future<void> _overlay(WidgetBuilder builder, {bool dismissible = true}) {
+    final side = MediaQuery.of(context).size.width >= 900;
+    return showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: dismissible,
+      barrierLabel: 'Fermer',
+      barrierColor: Colors.black45,
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (c, _, __) => side
+          ? Align(
+              alignment: Alignment.centerRight,
+              child: Material(
+                color: Colors.white,
+                elevation: 16,
+                child: SizedBox(width: 540, height: double.infinity, child: builder(c)),
+              ),
+            )
+          : _PopupFrame(child: builder(c)),
+      transitionBuilder: (c, anim, _, child) => side
+          ? SlideTransition(
+              position: Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero)
+                  .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+              child: child,
+            )
+          : FadeTransition(opacity: anim, child: child),
+    );
+  }
 
-  void _showQuestion(String id) => setState(() {
-        _openId = id;
-        _formOpen = false;
-        _editId = null;
-      });
-  void _showForm([String? editId]) => setState(() {
-        _formOpen = true;
-        _editId = editId;
-      });
-  /// Écran étroit : la question / le formulaire s'ouvre dans une fenêtre popup.
-  Future<void> _popupQuestion(String id) => showDialog<void>(
-        context: context,
-        builder: (dctx) => _PopupFrame(
-          child: ForumQuestionScreen(
-            questionId: id,
-            user: widget.user,
-            onClose: () => Navigator.pop(dctx),
-            onEdit: (qid) {
-              Navigator.pop(dctx);
-              _popupForm(qid);
-            },
-          ),
+  Future<void> _popupQuestion(String id) => _overlay(
+        (dctx) => ForumQuestionScreen(
+          questionId: id,
+          user: widget.user,
+          onClose: () => Navigator.pop(dctx),
+          onEdit: (qid) {
+            Navigator.pop(dctx);
+            _popupForm(qid);
+          },
         ),
       );
 
-  Future<void> _popupForm([String? editId]) => showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dctx) => _PopupFrame(
-          child: ForumFormScreen(
-            user: widget.user,
-            questionId: editId,
-            onCancel: () => Navigator.pop(dctx),
-            onDone: (qid) {
-              Navigator.pop(dctx);
-              _popupQuestion(qid);
-            },
-          ),
+  Future<void> _popupForm([String? editId]) => _overlay(
+        (dctx) => ForumFormScreen(
+          user: widget.user,
+          questionId: editId,
+          onCancel: () => Navigator.pop(dctx),
+          onDone: (qid) {
+            Navigator.pop(dctx);
+            _popupQuestion(qid);
+          },
         ),
+        dismissible: false,
       );
-
-  void _closePanel() => setState(() {
-        _openId = null;
-        _formOpen = false;
-        _editId = null;
-      });
 
   @override
   Widget build(BuildContext context) {
     final store = context.watch<ForumStore>();
-    // Écran large : la question s'ouvre dans un panneau à droite de la liste.
-    final wide = MediaQuery.of(context).size.width >= 1100;
     final q = _q.toLowerCase();
     final list = store.list().where((s) {
       if (_filter == 'OPEN' && s.closed) return false;
@@ -117,12 +118,12 @@ class _ForumListScreenState extends State<ForumListScreen> {
     return Scaffold(
       floatingActionButton: canAskQuestion(widget.user)
           ? FloatingActionButton.extended(
-              onPressed: () => wide ? _showForm() : _popupForm(),
+              onPressed: () => _popupForm(),
               icon: const Icon(Icons.add),
               label: const Text('Question'),
             )
           : null,
-      body: _withPanel(wide, Column(children: [
+      body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: TextField(
@@ -154,7 +155,7 @@ class _ForumListScreenState extends State<ForumListScreen> {
                       child: AppCard(
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
-                          onTap: () => wide ? _showQuestion(s.question.id) : _popupQuestion(s.question.id),
+                          onTap: () => _popupQuestion(s.question.id),
                           child: Padding(
                             padding: const EdgeInsets.all(14),
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -186,38 +187,8 @@ class _ForumListScreenState extends State<ForumListScreen> {
                     ),
                 ]),
         ),
-      ])),
+      ]),
     );
-  }
-
-  /// Écran large : liste (gauche) + panneau latéral (droite) ; sinon la liste seule.
-  Widget _withPanel(bool wide, Widget list) {
-    if (!wide) return list;
-    Widget panel;
-    if (_formOpen) {
-      panel = ForumFormScreen(
-        key: ValueKey('form-${_editId ?? 'new'}'),
-        user: widget.user,
-        questionId: _editId,
-        onCancel: _editId != null ? () => _showQuestion(_editId!) : _closePanel,
-        onDone: _showQuestion,
-      );
-    } else if (_openId != null) {
-      panel = ForumQuestionScreen(
-        key: ValueKey('q-$_openId'),
-        questionId: _openId!,
-        user: widget.user,
-        onClose: _closePanel,
-        onEdit: _showForm,
-      );
-    } else {
-      panel = const EmptyState(icon: Icons.forum_outlined, text: 'Sélectionnez une question pour l\'ouvrir ici.');
-    }
-    return Row(children: [
-      SizedBox(width: 380, child: list),
-      const VerticalDivider(width: 1, color: AppColors.border),
-      Expanded(child: ClipRect(child: panel)),
-    ]);
   }
 }
 
