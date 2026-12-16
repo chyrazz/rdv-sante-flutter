@@ -48,9 +48,31 @@ class _ForumListScreenState extends State<ForumListScreen> {
   String _q = '';
   String _filter = 'ALL'; // ALL | OPEN | CLOSED | MINE
 
+  // Panneau latéral (écrans larges) : null, une question ouverte ou le formulaire.
+  String? _openId; // question affichée
+  bool _formOpen = false; // formulaire (création ou modification)
+  String? _editId; // question en cours de modification
+
+  void _showQuestion(String id) => setState(() {
+        _openId = id;
+        _formOpen = false;
+        _editId = null;
+      });
+  void _showForm([String? editId]) => setState(() {
+        _formOpen = true;
+        _editId = editId;
+      });
+  void _closePanel() => setState(() {
+        _openId = null;
+        _formOpen = false;
+        _editId = null;
+      });
+
   @override
   Widget build(BuildContext context) {
     final store = context.watch<ForumStore>();
+    // Écran large : la question s'ouvre dans un panneau à droite de la liste.
+    final wide = MediaQuery.of(context).size.width >= 1100;
     final q = _q.toLowerCase();
     final list = store.list().where((s) {
       if (_filter == 'OPEN' && s.closed) return false;
@@ -63,12 +85,14 @@ class _ForumListScreenState extends State<ForumListScreen> {
     return Scaffold(
       floatingActionButton: canAskQuestion(widget.user)
           ? FloatingActionButton.extended(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ForumFormScreen(user: widget.user))),
+              onPressed: () => wide
+                  ? _showForm()
+                  : Navigator.push(context, MaterialPageRoute(builder: (_) => ForumFormScreen(user: widget.user))),
               icon: const Icon(Icons.add),
               label: const Text('Question'),
             )
           : null,
-      body: Column(children: [
+      body: _withPanel(wide, Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: TextField(
@@ -100,9 +124,11 @@ class _ForumListScreenState extends State<ForumListScreen> {
                       child: AppCard(
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
-                          onTap: () => Navigator.push(context, MaterialPageRoute(
-                            builder: (_) => ForumQuestionScreen(questionId: s.question.id, user: widget.user),
-                          )),
+                          onTap: () => wide
+                              ? _showQuestion(s.question.id)
+                              : Navigator.push(context, MaterialPageRoute(
+                                  builder: (_) => ForumQuestionScreen(questionId: s.question.id, user: widget.user),
+                                )),
                           child: Padding(
                             padding: const EdgeInsets.all(14),
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -134,8 +160,38 @@ class _ForumListScreenState extends State<ForumListScreen> {
                     ),
                 ]),
         ),
-      ]),
+      ])),
     );
+  }
+
+  /// Écran large : liste (gauche) + panneau latéral (droite) ; sinon la liste seule.
+  Widget _withPanel(bool wide, Widget list) {
+    if (!wide) return list;
+    Widget panel;
+    if (_formOpen) {
+      panel = ForumFormScreen(
+        key: ValueKey('form-${_editId ?? 'new'}'),
+        user: widget.user,
+        questionId: _editId,
+        onCancel: _editId != null ? () => _showQuestion(_editId!) : _closePanel,
+        onDone: _showQuestion,
+      );
+    } else if (_openId != null) {
+      panel = ForumQuestionScreen(
+        key: ValueKey('q-$_openId'),
+        questionId: _openId!,
+        user: widget.user,
+        onClose: _closePanel,
+        onEdit: _showForm,
+      );
+    } else {
+      panel = const EmptyState(icon: Icons.forum_outlined, text: 'Sélectionnez une question pour l\'ouvrir ici.');
+    }
+    return Row(children: [
+      SizedBox(width: 380, child: list),
+      const VerticalDivider(width: 1, color: AppColors.border),
+      Expanded(child: ClipRect(child: panel)),
+    ]);
   }
 }
 
@@ -144,9 +200,12 @@ class _ForumListScreenState extends State<ForumListScreen> {
 // ============================================================================
 
 class ForumQuestionScreen extends StatefulWidget {
-  const ForumQuestionScreen({super.key, required this.questionId, required this.user});
+  const ForumQuestionScreen({super.key, required this.questionId, required this.user, this.onClose, this.onEdit});
   final String questionId;
   final AppUser user;
+  /// Si fournis, l'écran est affiché dans le panneau latéral (pas en plein écran).
+  final VoidCallback? onClose;
+  final void Function(String id)? onEdit;
   @override
   State<ForumQuestionScreen> createState() => _ForumQuestionScreenState();
 }
@@ -182,7 +241,13 @@ class _ForumQuestionScreenState extends State<ForumQuestionScreen> {
     final q = store.question(widget.questionId);
     final u = widget.user;
     if (q == null) {
-      return Scaffold(appBar: AppBar(), body: const EmptyState(icon: Icons.search_off, text: 'Question introuvable.'));
+      return Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: widget.onClose == null,
+          leading: widget.onClose == null ? null : IconButton(icon: const Icon(Icons.close), onPressed: widget.onClose),
+        ),
+        body: const EmptyState(icon: Icons.search_off, text: 'Question introuvable.'),
+      );
     }
     final replies = store.replies(q.id);
     final closed = isQuestionClosed(q, replies);
@@ -198,11 +263,15 @@ class _ForumQuestionScreenState extends State<ForumQuestionScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Question'),
+        automaticallyImplyLeading: widget.onClose == null,
+        leading: widget.onClose == null ? null : IconButton(icon: const Icon(Icons.close), onPressed: widget.onClose),
         actions: [
           if (canEditQuestion(q, u))
             IconButton(
               icon: const Icon(Icons.edit),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ForumFormScreen(user: u, questionId: q.id))),
+              onPressed: () => widget.onEdit != null
+                  ? widget.onEdit!(q.id)
+                  : Navigator.push(context, MaterialPageRoute(builder: (_) => ForumFormScreen(user: u, questionId: q.id))),
             ),
           if (canDeleteQuestion(q, u))
             IconButton(
@@ -210,7 +279,12 @@ class _ForumQuestionScreenState extends State<ForumQuestionScreen> {
               onPressed: () async {
                 if (!await confirm(context, 'Supprimer', 'Supprimer cette question et ses réponses ?', action: 'Supprimer', danger: true)) return;
                 await _run(() => store.deleteQuestion(u, q.id));
-                if (mounted) Navigator.pop(context);
+                if (!mounted) return;
+                if (widget.onClose != null) {
+                  widget.onClose!();
+                } else {
+                  Navigator.pop(context);
+                }
               },
             ),
         ],
@@ -339,9 +413,12 @@ class _ForumQuestionScreenState extends State<ForumQuestionScreen> {
 // ============================================================================
 
 class ForumFormScreen extends StatefulWidget {
-  const ForumFormScreen({super.key, required this.user, this.questionId});
+  const ForumFormScreen({super.key, required this.user, this.questionId, this.onDone, this.onCancel});
   final AppUser user;
   final String? questionId;
+  /// Si fournis, le formulaire est affiché dans le panneau latéral.
+  final void Function(String questionId)? onDone;
+  final VoidCallback? onCancel;
   @override
   State<ForumFormScreen> createState() => _ForumFormScreenState();
 }
@@ -395,13 +472,22 @@ class _ForumFormScreenState extends State<ForumFormScreen> {
       if (widget.questionId == null) {
         final q = await store.createQuestion(widget.user, title: _title.text, content: _content.text, photo: _photo);
         if (!mounted) return;
-        Navigator.pushReplacement(context, MaterialPageRoute(
-          builder: (_) => ForumQuestionScreen(questionId: q.id, user: widget.user),
-        ));
+        if (widget.onDone != null) {
+          widget.onDone!(q.id);
+        } else {
+          Navigator.pushReplacement(context, MaterialPageRoute(
+            builder: (_) => ForumQuestionScreen(questionId: q.id, user: widget.user),
+          ));
+        }
       } else {
         await store.updateQuestion(widget.user, widget.questionId!,
             title: _title.text, content: _content.text, photo: _photoChanged ? (_photo ?? '') : null);
-        if (mounted) Navigator.pop(context);
+        if (!mounted) return;
+        if (widget.onDone != null) {
+          widget.onDone!(widget.questionId!);
+        } else {
+          Navigator.pop(context);
+        }
       }
     } catch (e) {
       if (mounted) showSnack(context, errorText(e), error: true);
@@ -414,7 +500,11 @@ class _ForumFormScreenState extends State<ForumFormScreen> {
   Widget build(BuildContext context) {
     final bytes = _photoBytes(_photo);
     return Scaffold(
-      appBar: AppBar(title: Text(widget.questionId == null ? 'Poser une question' : 'Modifier la question')),
+      appBar: AppBar(
+        title: Text(widget.questionId == null ? 'Poser une question' : 'Modifier la question'),
+        automaticallyImplyLeading: widget.onCancel == null,
+        leading: widget.onCancel == null ? null : IconButton(icon: const Icon(Icons.close), onPressed: widget.onCancel),
+      ),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         TextField(
           controller: _title,
