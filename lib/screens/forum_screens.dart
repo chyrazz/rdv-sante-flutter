@@ -47,6 +47,8 @@ class ForumListScreen extends StatefulWidget {
 class _ForumListScreenState extends State<ForumListScreen> {
   String _q = '';
   String _filter = 'ALL'; // ALL | OPEN | CLOSED | MINE
+  String? _category; // null = toutes
+  String _sort = 'RECENT'; // RECENT | UNANSWERED | REPLIES
 
   /// Ouvre [builder] dans un panneau latéral à droite (écran large) ou une popup
   /// centrée (écran étroit) : la liste reste visible, plus de page plein écran.
@@ -111,9 +113,18 @@ class _ForumListScreenState extends State<ForumListScreen> {
       if (_filter == 'OPEN' && s.closed) return false;
       if (_filter == 'CLOSED' && !s.closed) return false;
       if (_filter == 'MINE' && s.question.authorId != widget.user.id) return false;
+      if (_category != null && s.question.category != _category) return false;
       if (q.isEmpty) return true;
       return s.question.title.toLowerCase().contains(q) || s.question.content.toLowerCase().contains(q);
     }).toList();
+    if (_sort == 'UNANSWERED') {
+      list.sort((a, b) {
+        final c = (a.replies.isEmpty ? 0 : 1) - (b.replies.isEmpty ? 0 : 1);
+        return c != 0 ? c : b.question.createdAt.compareTo(a.question.createdAt);
+      });
+    } else if (_sort == 'REPLIES') {
+      list.sort((a, b) => b.replies.length.compareTo(a.replies.length));
+    }
 
     return Scaffold(
       floatingActionButton: canAskQuestion(widget.user)
@@ -130,6 +141,37 @@ class _ForumListScreenState extends State<ForumListScreen> {
             decoration: const InputDecoration(hintText: 'Rechercher une question', prefixIcon: Icon(Icons.search), isDense: true),
             onChanged: (v) => setState(() => _q = v),
           ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: Row(children: [
+            Expanded(
+              child: DropdownButtonFormField<String?>(
+                value: _category,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Catégorie', isDense: true),
+                items: [
+                  const DropdownMenuItem<String?>(value: null, child: Text('Toutes les catégories')),
+                  for (final c in forumCategories) DropdownMenuItem<String?>(value: c, child: Text(c)),
+                ],
+                onChanged: (v) => setState(() => _category = v),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                value: _sort,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Trier par', isDense: true),
+                items: const [
+                  DropdownMenuItem(value: 'RECENT', child: Text('Plus récentes')),
+                  DropdownMenuItem(value: 'UNANSWERED', child: Text('Sans réponse d\'abord')),
+                  DropdownMenuItem(value: 'REPLIES', child: Text('Plus de réponses')),
+                ],
+                onChanged: (v) => setState(() => _sort = v ?? 'RECENT'),
+              ),
+            ),
+          ]),
         ),
         SizedBox(
           height: 48,
@@ -171,6 +213,15 @@ class _ForumListScreenState extends State<ForumListScreen> {
                               ]),
                               const SizedBox(height: 4),
                               Text(s.question.content, maxLines: 2, overflow: TextOverflow.ellipsis),
+                              if (s.question.category != null || s.replies.any((r) => r.isAi && r.validatedBy != null)) ...[
+                                const SizedBox(height: 6),
+                                Wrap(spacing: 6, runSpacing: 4, children: [
+                                  if (s.question.category != null)
+                                    StatusChip(s.question.category!, color: AppColors.muted),
+                                  if (s.replies.any((r) => r.isAi && r.validatedBy != null))
+                                    StatusChip('IA validée', color: AppColors.green),
+                                ]),
+                              ],
                               const SizedBox(height: 6),
                               Row(children: [
                                 Text('${s.question.authorName} · ${formatShortDate(s.question.createdAt)}', style: Theme.of(context).textTheme.bodySmall),
@@ -296,6 +347,10 @@ class _ForumQuestionScreenState extends State<ForumQuestionScreen> {
               const Spacer(),
               StatusChip(closed ? 'Clôturée' : 'Ouverte', color: closed ? AppColors.subtle : AppColors.green),
             ]),
+            if (q.category != null) ...[
+              const SizedBox(height: 8),
+              Align(alignment: Alignment.centerLeft, child: StatusChip(q.category!, color: AppColors.muted)),
+            ],
             const SizedBox(height: 12),
             Text(q.content),
             if (bytes != null) ...[
@@ -314,6 +369,8 @@ class _ForumQuestionScreenState extends State<ForumQuestionScreen> {
                 error: store.aiError(q.id),
                 canRetry: canAnalyze && !analyzing,
                 onRetry: () => _run(() => store.analyzePhoto(u, q.id)),
+                canValidate: u.isDoctor && aiReply != null,
+                onValidate: aiReply == null ? null : () => _run(() => store.toggleAiValidation(u, aiReply.id)),
                 onDelete: (aiReply != null && canDeleteReply(aiReply, u))
                     ? () async {
                         if (await confirm(context, 'Supprimer', 'Supprimer la réponse de l\'IA ?',
@@ -424,6 +481,7 @@ class _ForumFormScreenState extends State<ForumFormScreen> {
   final _title = TextEditingController();
   final _content = TextEditingController();
   String? _photo; // data URL courante
+  String? _category;
   bool _photoChanged = false;
   bool _busy = false;
 
@@ -436,6 +494,7 @@ class _ForumFormScreenState extends State<ForumFormScreen> {
         _title.text = q.title;
         _content.text = q.content;
         _photo = q.photo;
+        _category = q.category;
       }
     }
   }
@@ -467,7 +526,7 @@ class _ForumFormScreenState extends State<ForumFormScreen> {
     setState(() => _busy = true);
     try {
       if (widget.questionId == null) {
-        final q = await store.createQuestion(widget.user, title: _title.text, content: _content.text, photo: _photo);
+        final q = await store.createQuestion(widget.user, title: _title.text, content: _content.text, photo: _photo, category: _category);
         if (!mounted) return;
         if (widget.onDone != null) {
           widget.onDone!(q.id);
@@ -478,7 +537,7 @@ class _ForumFormScreenState extends State<ForumFormScreen> {
         }
       } else {
         await store.updateQuestion(widget.user, widget.questionId!,
-            title: _title.text, content: _content.text, photo: _photoChanged ? (_photo ?? '') : null);
+            title: _title.text, content: _content.text, photo: _photoChanged ? (_photo ?? '') : null, category: _category);
         if (!mounted) return;
         if (widget.onDone != null) {
           widget.onDone!(widget.questionId!);
@@ -514,6 +573,17 @@ class _ForumFormScreenState extends State<ForumFormScreen> {
           maxLines: 6,
           maxLength: ForumLimits.contentMax,
           decoration: const InputDecoration(labelText: 'Votre question'),
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String?>(
+          value: _category,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Catégorie (facultatif)'),
+          items: [
+            const DropdownMenuItem<String?>(value: null, child: Text('Aucune')),
+            for (final c in forumCategories) DropdownMenuItem<String?>(value: c, child: Text(c)),
+          ],
+          onChanged: (v) => setState(() => _category = v),
         ),
         const SectionTitle('Photo (facultatif)'),
         Container(
@@ -572,6 +642,8 @@ class _PinnedAiCard extends StatelessWidget {
     required this.canRetry,
     required this.onRetry,
     this.onDelete,
+    this.canValidate = false,
+    this.onValidate,
   });
   final ForumReply? reply;
   final bool analyzing;
@@ -579,6 +651,8 @@ class _PinnedAiCard extends StatelessWidget {
   final bool canRetry;
   final VoidCallback onRetry;
   final VoidCallback? onDelete;
+  final bool canValidate;
+  final VoidCallback? onValidate;
 
   @override
   Widget build(BuildContext context) {
@@ -616,7 +690,47 @@ class _PinnedAiCard extends StatelessWidget {
             Expanded(child: Text('L\'IA analyse votre photo…')),
           ])
         else if (r != null) ...[
+          if (aiMentionsEmergency(r.content))
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF3F2),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFFECDCA)),
+              ),
+              child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.warning_amber_rounded, size: 20, color: AppColors.danger),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Signes d\'alerte : en cas de doute ou d\'aggravation, appelez le SAMU (190) ou rendez-vous aux urgences.',
+                    style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.w600, fontSize: 13),
+                  ),
+                ),
+              ]),
+            ),
           SelectableText(r.content),
+          if (r.validatedBy != null) ...[
+            const SizedBox(height: 10),
+            Row(children: [
+              const Icon(Icons.verified, size: 18, color: AppColors.green),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text('Analyse confirmée par ${r.validatedBy}',
+                    style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w700, fontSize: 13)),
+              ),
+            ]),
+          ],
+          if (canValidate)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: onValidate,
+                icon: Icon(r.validatedBy == null ? Icons.verified_outlined : Icons.undo, size: 18),
+                label: Text(r.validatedBy == null ? 'Confirmer cette analyse' : 'Retirer ma confirmation'),
+              ),
+            ),
           const SizedBox(height: 10),
           const Text(
             'Réponse générée automatiquement à titre indicatif : elle ne remplace pas l\'avis d\'un médecin.',

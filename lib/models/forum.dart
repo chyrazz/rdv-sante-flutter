@@ -13,6 +13,21 @@ class ForumLimits {
   static const photoMaxChars = 2000000;
 }
 
+/// Catégories proposées à l'auteur d'une question (filtrables dans la liste).
+const forumCategories = <String>[
+  'Dermatologie',
+  'Cardiologie',
+  'Pédiatrie',
+  'Dentaire',
+  'Ophtalmologie',
+  'Traumatologie',
+  'Autre',
+];
+
+/// Niveau d'urgence déduit du texte de l'IA (mots-clés d'alerte).
+bool aiMentionsEmergency(String text) =>
+    RegExp(r'samu|urgences?\b|\b190\b|imm[ée]diatement', caseSensitive: false).hasMatch(text);
+
 const aiAuthorId = 'assistant-ia';
 const aiAuthorName = 'Assistant IA';
 
@@ -31,6 +46,7 @@ class ForumQuestion {
     required this.content,
     this.photo,
     this.aiAnalysis,
+    this.category,
     required this.createdAt,
     required this.updatedAt,
     this.isClosed = false,
@@ -43,6 +59,7 @@ class ForumQuestion {
   String title, content;
   String? photo; // data URL
   String? aiAnalysis; // pending | failed | done
+  String? category;
   final String createdAt;
   String updatedAt;
   bool isClosed;
@@ -57,6 +74,7 @@ class ForumQuestion {
         content: asStr(j['content']),
         photo: j['photo'] == null ? null : asStr(j['photo']),
         aiAnalysis: j['ai_analysis'] == null ? null : asStr(j['ai_analysis']),
+        category: j['category'] == null ? null : asStr(j['category']),
         createdAt: asStr(j['created_at']),
         updatedAt: asStr(j['updated_at']),
         isClosed: asBool(j['isClosed']),
@@ -73,6 +91,7 @@ class ForumQuestion {
         'content': content,
         'photo': photo,
         'ai_analysis': aiAnalysis,
+        'category': category,
         'created_at': createdAt,
         'updated_at': updatedAt,
         'isClosed': isClosed,
@@ -91,6 +110,7 @@ class ForumReply {
     required this.content,
     required this.createdAt,
     required this.updatedAt,
+    this.validatedBy,
   });
 
   final String id, questionId, authorId, authorName;
@@ -98,6 +118,8 @@ class ForumReply {
   String content;
   final String createdAt;
   String updatedAt;
+  /// Nom du médecin qui a confirmé la réponse de l'IA (null = non validée).
+  String? validatedBy;
 
   bool get isAi => authorRole == 'AI';
   bool get isDoctor => authorRole == 'DOCTOR';
@@ -111,6 +133,7 @@ class ForumReply {
         content: asStr(j['content']),
         createdAt: asStr(j['created_at']),
         updatedAt: asStr(j['updated_at']),
+        validatedBy: j['validated_by'] == null ? null : asStr(j['validated_by']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -122,6 +145,7 @@ class ForumReply {
         'content': content,
         'created_at': createdAt,
         'updated_at': updatedAt,
+        'validated_by': validatedBy,
       };
 }
 

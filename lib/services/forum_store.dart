@@ -94,7 +94,7 @@ class ForumStore extends ChangeNotifier {
   // --- Questions -------------------------------------------------------------
 
   Future<ForumQuestion> createQuestion(AppUser u,
-      {required String title, required String content, String? photo}) async {
+      {required String title, required String content, String? photo, String? category}) async {
     if (!canAskQuestion(u)) {
       throw ForumException('Seuls les patients peuvent poser une question.');
     }
@@ -109,6 +109,7 @@ class ForumStore extends ChangeNotifier {
       content: cleanText(content),
       photo: (photo == null || photo.isEmpty) ? null : photo,
       aiAnalysis: (photo == null || photo.isEmpty) ? null : 'pending',
+      category: forumCategories.contains(category) ? category : null,
       createdAt: t,
       updatedAt: t,
     );
@@ -121,7 +122,7 @@ class ForumStore extends ChangeNotifier {
 
   /// [photo] : null = inchangée, '' = retirée, sinon nouvelle photo.
   Future<ForumQuestion> updateQuestion(AppUser u, String id,
-      {required String title, required String content, String? photo}) async {
+      {required String title, required String content, String? photo, String? category}) async {
     final q = question(id);
     if (q == null) throw ForumException('Question introuvable.');
     if (!canEditQuestion(q, u)) {
@@ -132,6 +133,7 @@ class ForumStore extends ChangeNotifier {
     _assertValid([validateTitle(title), validateContent(content), validatePhoto(photo)]);
     q.title = cleanText(title);
     q.content = cleanText(content);
+    q.category = forumCategories.contains(category) ? category : null;
     q.updatedAt = _now;
     if (photo != null) {
       final next = photo.isEmpty ? null : photo;
@@ -212,6 +214,17 @@ class ForumStore extends ChangeNotifier {
       throw ForumException('Vous ne pouvez pas supprimer cette réponse.');
     }
     _replies.removeWhere((x) => x.id == id);
+    await _save();
+  }
+
+  /// Un médecin confirme (ou retire sa confirmation de) la réponse de l'IA.
+  Future<void> toggleAiValidation(AppUser u, String replyId) async {
+    if (u.role != Role.doctor) {
+      throw ForumException('Seul un médecin peut valider la réponse de l\'IA.');
+    }
+    final r = _replies.where((x) => x.id == replyId && x.isAi).firstOrNull;
+    if (r == null) throw ForumException('Réponse introuvable.');
+    r.validatedBy = r.validatedBy == null ? u.name : null;
     await _save();
   }
 
